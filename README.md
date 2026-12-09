@@ -4,8 +4,6 @@
 
 Matthew C. Voynovich · Rijul Verma — CSCI 6962 Cloud Computing & Virtualization
 
-> Full project abstract: [`docs/project-abstract.pdf`](docs/project-abstract.pdf) · Development plan: [`docs/ROADMAP.md`](docs/ROADMAP.md)
-
 ## Overview
 
 As organizations run LLM agent swarms on shared infrastructure, cluster platforms built for web services run into new problems. Agents are **I/O-bound** rather than CPU-bound, they **consume costly tokens**, and they can **generate unpredictable amounts of work**.
