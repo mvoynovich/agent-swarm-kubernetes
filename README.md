@@ -126,8 +126,6 @@ Each configuration runs at least **three times**. Results are reported as mean a
 
 ## Getting Started
 
-> 🚧 Under construction. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for progress.
-
 ```bash
 # Local development (planned)
 docker compose up
