@@ -31,19 +31,19 @@ Experiments on a three-VM k3s cluster measure where standard orchestration falls
 
 ```
                  ┌──────────────────────────── k3s cluster (3 Multipass VMs) ───────────────────────────┐
-  kubectl apply  │                                                                                        │
-  AgentSwarm ───▶│  ┌──────────────┐  creates   ┌───────────────────┐   scales   ┌──────────────────┐  │
-                 │  │ kopf operator │──────────▶│ KEDA ScaledObject  │──────────▶│ worker Deployment │  │
-                 │  └──────┬───────┘            └─────────┬─────────┘            │  (0..maxAgents)   │  │
-                 │         │ budget entry                  │ pending / lag        └───┬─────────┬────┘  │
-                 │         ▼                               ▼                          │ LLM     │ tasks │
-                 │  ┌──────────────┐  reserve/settle ┌──────────────┐◀─────────────────┘ calls   │       │
-                 │  │ LLM gateway  │────────────────▶│    Redis     │◀──────────────────────────┘       │
-                 │  │  (FastAPI)   │                 │ Streams + AOF│   XREADGROUP / XACK / XAUTOCLAIM   │
-                 │  └──────┬───────┘                 └──────────────┘                                    │
-                 │         │ mock | claude-haiku                                                          │
-                 │         ▼                    Prometheus + Grafana ◀── gateway, Redis, KEDA, pod metrics│
-                 └────────────────────────────────────────────────────────────────────────────────────────┘
+  kubectl apply  │                                                                                      │
+  AgentSwarm ───▶│  ┌──────────────┐  creates   ┌───────────────────┐   scales   ┌──────────────────┐   │
+                 │  │ kopf operator│ ──────────▶│ KEDA ScaledObject │──────────▶ │ worker Deployment│   │
+                 │  └──────┬───────┘            └─────────┬─────────┘            │  (0..maxAgents)  │   │
+                 │         │ budget entry                 │ pending / lag        └───┬─────────┬────┘   │
+                 │         ▼                              ▼                          │ LLM     │ tasks  │
+                 │  ┌──────────────┐  reserve/settle ┌──────────────┐◀───────────────┘ calls   │        │
+                 │  │ LLM gateway  │────────────────▶│    Redis     │◀─────────────────────────┘        │
+                 │  │  (FastAPI)   │                 │ Streams + AOF│   XREADGROUP / XACK / XAUTOCLAIM  │
+                 │  └──────┬───────┘                 └──────────────┘                                   │
+                 │         │ mock | claude-haiku                                                        │
+                 │         ▼                  Prometheus + Grafana ◀── gateway, Redis, KEDA, pod metrics│
+                 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### The `AgentSwarm` custom resource
