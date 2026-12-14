@@ -75,8 +75,90 @@ Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
 ## Metrics
 
 - Every gateway and worker metric is prefixed `as_` and carries `team` and `swarm` labels. Gateway metrics also carry `provider`.
-- Example names: `as_tokens_used_total`, `as_task_latency_seconds`.
-- The full metric list comes from the experiment-protocol ticket (#43).
+- Full list (decided in #43):
+
+| Metric | Source | Type | Extra labels | Meaning |
+|---|---|---|---|---|
+| `as_requests_total` | gateway | counter | `code` | requests by HTTP status |
+| `as_tokens_used_total` | gateway | counter | `kind=prompt\|completion` | tokens the provider or mock actually returned, in every budget mode. This is the ground truth for Experiment 3 |
+| `as_budget_remaining` | gateway | gauge | | `limit − reserved − used` |
+| `as_llm_latency_seconds` | gateway | histogram | | upstream call latency |
+| `as_tasks_total` | worker | counter | `status=ok\|failed` | results stored |
+| `as_task_latency_seconds` | worker | histogram | | per-task wall time inside the worker |
+| `as_dup_attempts_total` | worker | counter | | **Duplicate attempts** |
+
+The metrics feed the Grafana dashboard and the token ground truth. Experiment results are computed by the harness (below), not exported from Prometheus.
+
+## Experiment protocol
+
+Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the simplest one that still gives a credible result.
+
+### Common to all experiments
+
+- **Mock only.** Experiments never call a live provider. The live validation run is a separate piece of work.
+- **Mock profile:**
+  - latency log-normal, median 2 s, σ 0.5;
+  - 200 prompt tokens per task;
+  - completion tokens log-normal, median 150, capped at `max_tokens` = 256;
+  - error rate 0, provider rate limit off.
+  - Each **Run** records its RNG seed.
+- **Harness:** `experiments/run.py <exp> <config> --rep N`.
+  1. Applies the configuration.
+  2. Seeds the tasks.
+  3. Samples once a second to `samples.csv`: Deployment replicas, `XINFO GROUPS` lag and pending, and the gateway's `/metrics` counters.
+  4. Waits until the swarm is **Drained** (lag + pending = 0 and `HLEN results` = `total_tasks`), every worker has exited, or the timeout passes.
+  5. Dumps the `results` and `meta` hashes to `results.json`.
+  6. Tears down.
+  - Output goes to `experiments/results/<exp>/<config>/rep<N>/`.
+- **Figures:** `experiments/plot.py` draws every figure from those directories. There is no notebook.
+- **Prometheus and Grafana** are for live viewing only. No experiment data is exported from Prometheus.
+- **Task latency** = `finished_at` − enqueue time. The enqueue time is the millisecond timestamp in the task's stream entry ID, so the task schema doesn't change.
+- **Repetitions:** 3 runs per configuration, reported as mean ± sd.
+
+### Experiment 1: autoscaling
+
+- **Configurations:** CPU HPA (`autoscaling/v2`, `minReplicas` 1) vs. KEDA (`lagCount` + `pendingEntriesCount`, pollingInterval 5, cooldown 60). Both arms use the same `behavior` block (scale-down stabilisation 30 s) and `maxAgents` 10.
+- **Workload:** bursty. 3 bursts of 120 tasks at t = 0, 100 and 200 s. A run lasts about 5 minutes, or until drained.
+- **Measures:**
+  - p50 and p95 task latency;
+  - scaling reaction time: from the first burst to the first replica increase;
+  - replica count over time;
+  - idle pod-minutes: replica-minutes while lag + pending = 0.
+- **Figure:** replica count over time for both arms, with queue depth (lag + pending) shaded behind it, from one representative run. A table gives latency, reaction time and idle pod-minutes as mean ± sd.
+
+### Experiment 3: budget enforcement
+
+- **Configurations:** 3 enforcement modes (#41) × concurrency {1, 8, 32}. Concurrency is a fixed replica count with no autoscaler. If 32 pods don't fit beside monitoring, the grid falls back to {1, 4, 16}, and the report says so. That makes 27 runs.
+- **Workload:** budget 20,000 tokens, 500 tasks seeded, so every run exhausts the budget. A run ends when every worker has exited or after 120 s.
+- **Measure:** **Overshoot** % = (Δ`as_tokens_used_total` − limit) / limit. It is not computed from `budget.used`, because in self-reporting mode that field only holds what the agents report.
+- **Figure:** overshoot % against concurrency, one line per mode, with error bars from the 3 runs.
+
+### Experiment 2: noisy neighbor (conditional)
+
+- **Gate:** runs only if Experiments 1 and 3 have their data committed by Tuesday 2026-12-15 at 18:00. Otherwise it moves to Out of scope.
+- **Configurations:** no limits vs. quotas plus gateway rate limits. 3 runs each.
+- **Measures:** team B's p95 task latency and throughput.
+- **Figure:** one bar chart.
+
+### Experiment 4: node-failure demo
+
+A single demo, not a sweep.
+
+1. Seed 300 tasks to a swarm with 6 fixed replicas, spread across both agent nodes by a topology spread constraint. The workers are owned by a Deployment.
+2. At about 30% of results stored, run `docker stop k3d-swarm-agent-1`.
+3. Leave the node down while surviving workers reclaim its pending tasks with `XAUTOCLAIM` and the swarm drains.
+4. Run `docker start k3d-swarm-agent-1`.
+5. Report:
+   - lost = `total_tasks − HLEN results` (expected 0);
+   - `dup_attempts`;
+   - time to drain compared with one baseline run with no failure.
+- **Figure:** results stored over time, with the stop and start marked.
+
+### Cut from the original plan
+
+- Steady and mixed-size workloads, and the second KEDA polling interval (Experiment 1)
+- Exporting experiment data from Prometheus
+- Experiment 4 reclaim on/off and the eviction-timing sweep
 
 ## Budget enforcement
 
