@@ -133,8 +133,8 @@ A leaked reservation is accepted: the gateway is single-replica and crashes are 
 
 - The first 402 `budget_exhausted` for a swarm sets `exhausted=1`. This is terminal: there are no top-ups, and `PUT` replaces the budget.
 - The worker exits 0 on 402 (unchanged).
-- The operator runs a kopf timer every 5 s that calls `GET /admin/swarms/{team}/{swarm}`. When `exhausted` is set, it pauses KEDA with the ScaledObject annotation `autoscaling.keda.sh/paused-replicas: "0"`, then sets `status.phase=BudgetExceeded` and `status.tokensUsed=consumed`. A swarm that already reached `Succeeded` stays `Succeeded`. The rest of the phase machine is #42's.
-- Pods that restart during the ≤5 s before the pause get 402 again and exit.
+- The operator runs a kopf timer every 5 s that calls `GET /admin/swarms/{team}/{swarm}`. When `exhausted` is set, it follows #42's terminal-phase handling (delete the ScaledObject, scale the worker Deployment to 0), then sets `status.phase=BudgetExceeded` and `status.tokensUsed=consumed`. A swarm that already reached `Succeeded` stays `Succeeded`. The rest of the phase machine is #42's.
+- Pods that restart during the ≤5 s before scale-down get 402 again and exit.
 
 ### Global spend cap
 
