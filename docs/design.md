@@ -150,6 +150,78 @@ A leaked reservation is accepted: the gateway is single-replica and crashes are 
 - `POST /v1/usage`: the worker's usage report (above).
 - `DELETE /admin/spend`: reset the Spend cap counter.
 
-## Open (decided in other tickets)
+## Operator and AgentSwarm
 
-- Who seeds tasks, completion detection, and the AgentSwarm status fields: #42
+A minimal kopf operator, run out-of-cluster (`kopf run`). It reaches Redis and the gateway at `REDIS_URL` and `GATEWAY_URL` through `kubectl port-forward`. Decided in wayfinder ticket #42.
+
+### AgentSwarm spec (`swarms.csci6962.dev/v1`, namespaced)
+
+The team is `metadata.namespace`, and `X-Swarm` is `{namespace}/{name}`.
+
+```yaml
+apiVersion: swarms.csci6962.dev/v1
+kind: AgentSwarm
+metadata: {name: research-a, namespace: team-a}
+spec:
+  goal: "Summarize support ticket {i}"  # prompt template; {i} = task index
+  taskCount: 200          # optional; absent = seeded by an external producer
+  maxTokensPerTask: 256   # default 256; becomes each task's max_tokens
+  maxAgents: 10           # 1..20
+  tokenBudget: 50000      # tokens
+  llm: mock               # mock | live
+```
+
+- **Provider and model:** a swarm chooses only `mock` or `live`. Which live provider is used, and its model and prices, come from the gateway's configuration (`LIVE_PROVIDER` and the provider profile), not from the CRD.
+- **Mutable fields:** `maxAgents` is the only one. Every other spec field is made immutable with a CEL rule (`self == oldSelf`). The update handler patches the ScaledObject's `maxReplicaCount`.
+- **Admin API change:** the admin `PUT` body carries the swarm's mode, `{"token_limit": N, "llm": "mock|live"}`. This amends the gateway admin API above.
+
+### Seeding
+
+- **`taskCount` set:** the create handler calls the producer library in-process. It writes `meta.total_tasks` and `meta.seeded_at`, then XADDs all tasks in one burst. Task `i` has prompt `goal` with `{i}` substituted, and `max_tokens = maxTokensPerTask`. Seeding is skipped if `meta.total_tasks` already exists, so it is idempotent across operator restarts.
+- **`taskCount` absent:** the operator only runs `XGROUP CREATE <stream> workers 0 MKSTREAM`. An external producer (the producer CLI or the experiment harness, e.g. for shaped arrivals) then seeds the stream.
+- **Invariant for every producer:** `meta.total_tasks` is written before the first XADD.
+
+### Owned resources
+
+| Resource | Created on | Removed by |
+|---|---|---|
+| Deployment `{name}-worker` (replicas 0, worker env: Redis, stream, gateway URL, `X-Swarm`) | create | ownerReference (GC) |
+| KEDA ScaledObject `{name}` (#40 config, `maxReplicaCount = maxAgents`) | create | ownerReference (GC); deleted early on a terminal phase |
+| Gateway budget (`PUT /admin/swarms/{team}/{swarm}`) | create | finalizer |
+| Redis keys `as:{team}:{swarm}:*` | seeding / group creation | finalizer |
+
+- **Delete handler:** kopf's finalizer calls `DELETE /admin/swarms/{team}/{swarm}`, then deletes the swarm's `tasks`, `results` and `meta` keys.
+- **Experiment data:** the experiment harness reads everything it needs before deleting a swarm.
+
+### Phases
+
+`Pending → Running → Succeeded | BudgetExceeded`
+
+| Phase | Meaning |
+|---|---|
+| `Pending` | resources created; `meta.total_tasks` not yet known |
+| `Running` | `meta.total_tasks` is known |
+| `Succeeded` | `HLEN results >= total_tasks` (terminal) |
+| `BudgetExceeded` | the gateway reports the budget `exhausted` and the swarm is not done (terminal) |
+
+- **Status timer:** a kopf timer runs every 5 s on non-terminal swarms and evaluates these phases.
+- **Succeeded:** poison tasks count as done, because they have a `failed` Result.
+- **Order of checks:** if the swarm is both done and exhausted, `Succeeded` wins.
+- **No `Failed` phase:** if the spend cap is reached, the swarm stays `Running` and the gateway's message goes in `status.message`. kopf's retries handle every other error.
+- **Exhaustion signal:** `GET /admin/swarms/{team}/{swarm}` includes `exhausted: true`. The flag is sticky and set the first time the gateway refuses a call for this swarm with 402. Checking `remaining <= 0` is not enough, because with reservation a call can be refused while `remaining > 0`. The settlement rules behind the flag belong to #41.
+- **Stop routine:** on entering either terminal phase, the operator deletes the ScaledObject, patches the Deployment to `replicas: 0`, and sets `finishedAt`. Without this, workers that exit 0 on a 402 would be restarted by the Deployment, and KEDA would keep the swarm awake while tasks remain queued.
+
+### Status
+
+| Field | Source |
+|---|---|
+| `phase` | the rules above |
+| `tasksTotal` | `meta.total_tasks` |
+| `tasksDone` | `HLEN results` |
+| `tokensUsed` | gateway `consumed` (see Budget enforcement) |
+| `agents` | Deployment `status.replicas` |
+| `startedAt`, `finishedAt` | set on entering `Running` and on entering a terminal phase |
+| `message` | last notable event (e.g. spend cap reached) |
+
+- There are no conditions.
+- **Printer columns:** Phase, Done, Total, Tokens, Agents, Age.
