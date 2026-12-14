@@ -82,6 +82,7 @@ Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
 | `as_requests_total` | gateway | counter | `code` | requests by HTTP status |
 | `as_tokens_used_total` | gateway | counter | `kind=prompt\|completion` | tokens the provider or mock actually returned, in every budget mode. This is the ground truth for Experiment 3 |
 | `as_budget_remaining` | gateway | gauge | | `limit − reserved − used` |
+| `as_budget_overshoot_tokens` | gateway | gauge | | `max(0, consumed − limit)` (#41) |
 | `as_llm_latency_seconds` | gateway | histogram | | upstream call latency |
 | `as_tasks_total` | worker | counter | `status=ok\|failed` | results stored |
 | `as_task_latency_seconds` | worker | histogram | | per-task wall time inside the worker |
@@ -178,7 +179,7 @@ The budget hash `as:{team}:{swarm}:budget` holds:
 | `consumed` | ground truth: actual usage of every forwarded call, added when its response returns, in every mode |
 | `exhausted` | `1` once the gateway has returned a 402 for this swarm; terminal |
 
-**Overshoot** (tokens spent past budget) = `max(0, consumed − limit)`. It is returned by the admin GET and exported as the gauge `as_budget_overshoot_tokens`. It is Experiment 3's dependent variable, read from the admin GET at the end of each run.
+**Overshoot** (tokens spent past budget) = `max(0, consumed − limit)`. It is returned by the admin GET and exported as the gauge `as_budget_overshoot_tokens`. It is Experiment 3's dependent variable. The harness computes it from Δ`as_tokens_used_total` (see Experiment protocol). That counter is the same ground truth as `consumed`, so the admin GET serves as a cross-check.
 
 ### Enforcement modes
 
@@ -196,7 +197,9 @@ In all modes the gateway adds actual usage to `consumed` when the response arriv
 
 ### Reservation (reservation mode)
 
-- **Amount:** `ceil(len(prompt_chars) / 3) + max_tokens`. This is a deliberately pessimistic estimate that needs no tokenizer. The mock reports `prompt_tokens = ceil(chars / 4)`, so with the mock the estimate always over-reserves.
+- **Amount:** `est_prompt + max_tokens`.
+  - **Live:** `est_prompt = ceil(len(prompt_chars) / 3)`, a deliberately pessimistic estimate that needs no tokenizer.
+  - **Mock:** `est_prompt` = the mock's configured prompt tokens (200, per the Experiment protocol), which is exact. A character-based estimate would under-reserve for short prompts and show overshoot that the mode doesn't cause.
 - **Admission (strict):** reject with 402 if `used + reserved + this_reservation > limit`. `max_tokens` is never shrunk to fit, so a swarm can end with an unused tail smaller than one request. That tail is reported, not fixed.
 - **Atomicity:** one Lua script checks and reserves the Budget, and for live providers also the Spend cap (below).
 
