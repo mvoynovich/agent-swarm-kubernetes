@@ -11,9 +11,9 @@ All keys share the prefix `as:`. `{team}` is the team's namespace and `{swarm}` 
 | `as:{team}:{swarm}:tasks` | stream | one entry per task (below); consumer group `workers` | producer |
 | `as:{team}:{swarm}:results` | hash | `task_id` → result JSON | worker (`HSETNX`) |
 | `as:{team}:{swarm}:meta` | hash | `total_tasks`, `seeded_at`, `dup_attempts` | producer, worker |
-| `as:{team}:{swarm}:budget` | hash | `limit`, `reserved`, `used` | gateway only |
+| `as:{team}:{swarm}:budget` | hash | `limit`, `reserved`, `used`, `consumed`, `exhausted` (see [Budget enforcement](#budget-enforcement)) | gateway only |
 | `as:team:{team}:rl` | rate-limit bucket | per-team rate limit | gateway only |
-| `as:global:spend` | counter | live-provider spend against the spend cap | gateway only |
+| `as:global:spend` | counter | live-provider spend in micro-USD against the spend cap | gateway only |
 
 - One stream per swarm, with a single consumer group `workers`. Each worker pod is one consumer, named after its pod.
 - Streams are not trimmed.
@@ -57,7 +57,7 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
 - `POST /v1/chat/completions`, with header `X-Swarm: {team}/{swarm}`. The team is derived from the swarm.
 - Admin API, used by the operator (the gateway is the only writer of budget keys):
   - `PUT /admin/swarms/{team}/{swarm}` with body `{"token_limit": N}`: create or replace the budget
-  - `GET /admin/swarms/{team}/{swarm}`: returns `{limit, reserved, used, remaining}`
+  - `GET /admin/swarms/{team}/{swarm}`: returns `{limit, reserved, used, consumed, remaining, overshoot, exhausted}`
   - `DELETE /admin/swarms/{team}/{swarm}`
 - `GET /healthz`, `GET /metrics`
 
@@ -78,7 +78,78 @@ Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
 - Example names: `as_tokens_used_total`, `as_task_latency_seconds`.
 - The full metric list comes from the experiment-protocol ticket (#43).
 
+## Budget enforcement
+
+Decided in wayfinder ticket #41 (map #37). Amends the key layout and admin API above.
+
+### Units and fields
+
+A **Budget** counts `prompt_tokens + completion_tokens`, unweighted and independent of provider. Money is the **Spend cap**'s job.
+
+The budget hash `as:{team}:{swarm}:budget` holds:
+
+| Field | Meaning |
+|---|---|
+| `limit` | token budget, from `PUT /admin/swarms/...` |
+| `reserved` | tokens held by in-flight reservations (reservation mode only) |
+| `used` | the counter the enforcement mode checks against; how it grows depends on the mode |
+| `consumed` | ground truth: actual usage of every forwarded call, added when its response returns, in every mode |
+| `exhausted` | `1` once the gateway has returned a 402 for this swarm; terminal |
+
+**Overshoot** (tokens spent past budget) = `max(0, consumed − limit)`. It is returned by the admin GET and exported as the gauge `as_budget_overshoot_tokens`. It is Experiment 3's dependent variable, read from the admin GET at the end of each run.
+
+### Enforcement modes
+
+One gateway-global env var, `BUDGET_MODE=reservation|post-call|self-report` (default `reservation`). You change modes between runs with `kubectl set env`, which restarts the gateway. There is no CRD field and no worker flag: the worker behaves the same in every mode.
+
+| Mode | Before the call | After the call |
+|---|---|---|
+| `reservation` | atomic Lua check-and-reserve (below); 402 if it does not fit | settle (below) |
+| `post-call` | non-atomic check: `used >= limit` → 402; nothing reserved | gateway adds actual usage to `used` |
+| `self-report` | same non-atomic check as `post-call` | gateway does **not** touch `used`; the worker's usage report does |
+
+In all modes the gateway adds actual usage to `consumed` when the response arrives.
+
+**Usage report:** after writing its Result, the worker calls `POST /v1/usage` (header `X-Swarm`, body `{task_id, prompt_tokens, completion_tokens}`) in every mode. The gateway applies it to `used` only in `self-report` mode and ignores it otherwise. So in `self-report` the counter lags by the time the worker spends writing its result.
+
+### Reservation (reservation mode)
+
+- **Amount:** `ceil(len(prompt_chars) / 3) + max_tokens`. This is a deliberately pessimistic estimate that needs no tokenizer. The mock reports `prompt_tokens = ceil(chars / 4)`, so with the mock the estimate always over-reserves.
+- **Admission (strict):** reject with 402 if `used + reserved + this_reservation > limit`. `max_tokens` is never shrunk to fit, so a swarm can end with an unused tail smaller than one request. That tail is reported, not fixed.
+- **Atomicity:** one Lua script checks and reserves the Budget, and for live providers also the Spend cap (below).
+
+### Settlement
+
+| Outcome | Budget | Spend cap |
+|---|---|---|
+| Provider returns usage | `reserved −= reservation`, `used += actual` | reconcile to actual cost |
+| Provider HTTP error (gateway returns 502) | release the whole reservation; charge 0 | release |
+| Timeout / dropped connection (billing unknown) | charge the full reservation to `used` | keep the full reservation |
+| Gateway crash between reserve and settle | reservation leaks | reservation leaks |
+
+A leaked reservation is accepted: the gateway is single-replica and crashes are not part of Experiment 3. It is listed as a threat to validity.
+
+### Exhaustion
+
+- The first 402 `budget_exhausted` for a swarm sets `exhausted=1`. This is terminal: there are no top-ups, and `PUT` replaces the budget.
+- The worker exits 0 on 402 (unchanged).
+- The operator runs a kopf timer every 5 s that calls `GET /admin/swarms/{team}/{swarm}`. When `exhausted` is set, it pauses KEDA with the ScaledObject annotation `autoscaling.keda.sh/paused-replicas: "0"`, then sets `status.phase=BudgetExceeded` and `status.tokensUsed=consumed`. A swarm that already reached `Succeeded` stays `Succeeded`. The rest of the phase machine is #42's.
+- Pods that restart during the ≤5 s before the pause get 402 again and exit.
+
+### Global spend cap
+
+- `as:global:spend` holds micro-USD; the cap comes from env `SPEND_CAP_USD`.
+- For **live providers only**, and in **every** budget mode (it is a safety rail, never an experiment variable), the same Lua script reserves the worst-case cost `est_in × in_price + max_tokens × out_price`, using the per-provider profile from #39.
+- **Reconcile** from the response's usage. For xAI, use `usage.cost_in_usd_ticks`. If usage is missing, keep the full reservation.
+- Over the cap, the gateway returns 503 `spend_cap_reached`.
+- The counter is cumulative across runs. Reset it manually with `DELETE /admin/spend`. Also set each provider's own spend limit.
+
+### API additions
+
+- `GET /admin/swarms/{team}/{swarm}` returns `{limit, reserved, used, consumed, remaining, overshoot, exhausted}`.
+- `POST /v1/usage`: the worker's usage report (above).
+- `DELETE /admin/spend`: reset the Spend cap counter.
+
 ## Open (decided in other tickets)
 
-- Budget reservation and settlement semantics, and the Experiment 3 modes: #41
 - Who seeds tasks, completion detection, and the AgentSwarm status fields: #42
