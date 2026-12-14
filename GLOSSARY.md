@@ -37,8 +37,24 @@ _Avoid_: Dead letter
 ## Cost
 
 **Budget**:
-The total tokens a **Swarm** may consume across all its LLM calls.
+The total tokens (prompt plus completion, counted equally) a **Swarm** may consume across all its LLM calls. Once exhausted, it stays exhausted.
 _Avoid_: Quota (a quota limits pods and CPU, not tokens), limit
+
+**Enforcement mode**:
+How a **Budget** is enforced: by **Reservation**, by counting after each call (post-call), or by **Agents** reporting their own usage (self-report). One mode applies to the whole platform at a time.
+_Avoid_: Budget mode, policy
+
+**Reservation**:
+A hold on part of a **Budget**, sized to the most a call could consume, taken before the call is made. A call whose reservation does not fit is refused.
+_Avoid_: Lock, pre-charge
+
+**Settlement**:
+Replacing a **Reservation** with what the call actually consumed, or releasing it if the call failed.
+_Avoid_: Refund, reconciliation (reserved for the **Spend cap**)
+
+**Overshoot**:
+Tokens a **Swarm** actually consumed beyond its **Budget**.
+_Avoid_: Overspend, overrun
 
 **Spend cap**:
 A platform-wide ceiling on money spent with live LLM providers, separate from any **Budget**.
