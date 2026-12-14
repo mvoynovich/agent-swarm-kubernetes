@@ -43,3 +43,17 @@ _Avoid_: Quota (a quota limits pods and CPU, not tokens), limit
 **Spend cap**:
 A platform-wide ceiling on money spent with live LLM providers, separate from any **Budget**.
 _Avoid_: Budget, global budget
+
+**Overshoot**:
+Tokens a **Swarm** consumed beyond its **Budget**.
+_Avoid_: Overrun, overspend
+
+## Experiments
+
+**Run**:
+One execution of one configuration of an experiment.
+_Avoid_: Trial, job
+
+**Drained**:
+A **Swarm** is drained when every **Task** has a **Result**.
+_Avoid_: Empty (an empty queue can still have Tasks in flight)
