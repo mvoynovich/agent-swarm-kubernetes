@@ -16,6 +16,36 @@ _Avoid_: Job, run, workload
 One worker that pulls **Tasks** from its **Swarm** and calls the LLM through the gateway.
 _Avoid_: Bot, pod (a pod hosts an Agent)
 
+**Goal**:
+The prompt template from which a **Swarm**'s **Tasks** are generated, one per task index.
+_Avoid_: Objective, instruction
+
+**Mode**:
+Whether a **Swarm**'s LLM calls go to the mock LLM or to the platform's live provider.
+_Avoid_: Model, provider (those are platform settings, not chosen per **Swarm**)
+
+## Lifecycle
+
+**Seeding**:
+Putting a **Swarm**'s **Tasks** on its queue after first recording how many there will be.
+_Avoid_: Loading, enqueueing
+
+**Phase**:
+Where a **Swarm** is in its life: Pending, Running, Succeeded or BudgetExceeded.
+_Avoid_: State, status
+
+**Succeeded**:
+The **Phase** of a **Swarm** in which every **Task** has a **Result**, ok or failed.
+_Avoid_: Completed, done
+
+**BudgetExceeded**:
+The **Phase** of a **Swarm** that was stopped with **Tasks** still unfinished because its **Budget** ran out.
+_Avoid_: Out of budget, failed
+
+**Exhausted**:
+Said of a **Budget** once the gateway has refused a call for lack of it, whether or not tokens remain on paper.
+_Avoid_: Empty, used up
+
 ## Work
 
 **Task**:
