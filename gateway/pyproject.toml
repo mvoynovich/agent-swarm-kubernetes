@@ -1,0 +1,43 @@
+[project]
+name = "gateway"
+version = "0.1.0"
+description = "LLM gateway: token budgets, spend cap, mock and live providers"
+authors = [
+    { name = "Matthew Voynovich", email = "143434817+mvoynovich@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
+    "prometheus-client>=0.26.0",
+    "pydantic-settings>=2.16.4",
+    "redis>=5",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[project.scripts]
+gateway = "gateway.app:main"
+
+[build-system]
+requires = ["uv_build>=0.12.18,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
