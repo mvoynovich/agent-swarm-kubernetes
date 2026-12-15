@@ -29,7 +29,15 @@ from producer.seed import ensure_group, rate_bursts, seed, seed_shaped
 from redis import Redis
 from swarm_operator import manifests as m
 
-from .cluster import apply, ensure_namespace, kjson, kubectl, port_forward, set_gateway_env
+from .cluster import (
+    apply,
+    ensure_namespace,
+    image_digests,
+    kjson,
+    kubectl,
+    port_forward,
+    set_gateway_env,
+)
 
 TEAM_A, TEAM_B, SWARM = "team-a", "team-b", "exp2"
 CONFIGS = ("none", "limits")
@@ -171,6 +179,7 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
             b_tput = len(res) / (last_fin - first_enq) if res else 0.0
             summary = {
                 "experiment": "exp2",
+                "images": image_digests(),
                 "config": config,
                 "rep": rep,
                 "mock_seed": rep,

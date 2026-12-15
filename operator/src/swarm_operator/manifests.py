@@ -22,6 +22,22 @@ HPA_BEHAVIOR = {
 }
 
 
+# Every worker pod: non-root (the images run as uid 10001), no privilege escalation, no
+# capabilities, read-only root filesystem, default seccomp profile.
+ROLE_LABEL = {"swarms.csci6962.dev/role": "worker"}  # the swarm-system NetworkPolicy allows it
+POD_SECURITY = {
+    "runAsNonRoot": True,
+    "runAsUser": 10001,
+    "runAsGroup": 10001,
+    "seccompProfile": {"type": "RuntimeDefault"},
+}
+CONTAINER_SECURITY = {
+    "allowPrivilegeEscalation": False,
+    "readOnlyRootFilesystem": True,
+    "capabilities": {"drop": ["ALL"]},
+}
+
+
 def worker_name(swarm: str) -> str:
     return f"{swarm}-worker"
 
@@ -31,7 +47,7 @@ def stream(team: str, swarm: str) -> str:
 
 
 def worker_deployment(team: str, swarm: str, replicas: int = 0) -> dict:
-    labels = {"app": worker_name(swarm), "swarms.csci6962.dev/swarm": swarm}
+    labels = {"app": worker_name(swarm), "swarms.csci6962.dev/swarm": swarm, **ROLE_LABEL}
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -43,6 +59,7 @@ def worker_deployment(team: str, swarm: str, replicas: int = 0) -> dict:
                 "metadata": {"labels": labels},
                 "spec": {
                     "terminationGracePeriodSeconds": 30,
+                    "securityContext": POD_SECURITY,
                     # Agents run on the agent nodes; Redis and the gateway own the server.
                     "affinity": {
                         "nodeAffinity": {
@@ -76,6 +93,7 @@ def worker_deployment(team: str, swarm: str, replicas: int = 0) -> dict:
                             "name": "worker",
                             "image": WORKER_IMAGE,
                             "imagePullPolicy": "Always",
+                            "securityContext": CONTAINER_SECURITY,
                             "env": [
                                 {"name": "REDIS_URL", "value": WORKER_REDIS_URL},
                                 {"name": "GATEWAY_URL", "value": WORKER_GATEWAY_URL},

@@ -5,6 +5,10 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: swarm-system
+  labels:
+    # Restricted Pod Security Standard: every pod here must run non-root, drop all
+    # capabilities, disallow privilege escalation and use the default seccomp profile.
+    pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -34,10 +38,24 @@ spec:
     spec:
       nodeSelector:
         node-role.kubernetes.io/control-plane: "true"
+      securityContext:
+        # The image's redis user; it owns the existing AOF files on the PV.
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: redis
           image: redis:7.4.12-alpine
-          args: ["redis-server", "--appendonly", "yes"]
+          # maxmemory below the container limit with noeviction: when full, Redis refuses
+          # writes with an OOM error instead of being OOM-killed or silently evicting keys.
+          args: ["redis-server", "--appendonly", "yes",
+                 "--maxmemory", "400mb", "--maxmemory-policy", "noeviction"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           ports: [{containerPort: 6379}]
           readinessProbe:
             exec: {command: ["redis-cli", "ping"]}
@@ -77,10 +95,19 @@ spec:
     spec:
       nodeSelector:
         node-role.kubernetes.io/control-plane: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: gateway
           image: swarm-registry:5000/as-gateway:dev
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           ports: [{containerPort: 8000}]
           env:
             - {name: REDIS_URL, value: "redis://redis.swarm-system:6379/0"}
@@ -106,3 +133,39 @@ metadata:
 spec:
   selector: {app: gateway}
   ports: [{port: 8000, targetPort: 8000}]
+---
+# Only workers in tenant namespaces, KEDA (stream lag for the scaler) and swarm-system itself
+# may reach Redis and the gateway. Tenant namespaces carry swarms.csci6962.dev/tenant=true,
+# which only cluster admins can set; workers carry swarms.csci6962.dev/role=worker.
+# kubectl port-forward (operator, harness) enters the pod's own network namespace and is not
+# subject to this policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: platform-ingress
+  namespace: swarm-system
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels: {swarms.csci6962.dev/tenant: "true"}
+          podSelector:
+            matchLabels: {swarms.csci6962.dev/role: worker}
+      ports:
+        - {port: 6379, protocol: TCP}
+        - {port: 8000, protocol: TCP}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: keda}
+      ports:
+        - {port: 6379, protocol: TCP}
+    # Prometheus (when installed in "monitoring") scrapes the gateway's /metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports:
+        - {port: 8000, protocol: TCP}

@@ -21,7 +21,9 @@ import httpx
 import openai
 from prometheus_client import Counter, Histogram, start_http_server
 from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import ResponseError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 log = logging.getLogger("worker")
 GROUP = "workers"
@@ -114,7 +116,9 @@ class Worker:
         backoff_s: float = 1.0,
     ):
         self.cfg = cfg
-        self.r = redis or Redis.from_url(cfg.redis_url, decode_responses=True)
+        self.r = redis or Redis.from_url(
+            cfg.redis_url, decode_responses=True, socket_connect_timeout=2
+        )  # bounded connect, so the startup retry window holds even if packets are dropped
         self.m = metrics or Metrics()
         self.backoff_s = backoff_s
         self.stopping = False
@@ -134,12 +138,23 @@ class Worker:
 
     # --- stream --------------------------------------------------------------
 
-    def ensure_group(self) -> None:
-        try:
-            self.r.xgroup_create(self.cfg.stream, GROUP, id="0", mkstream=True)
-        except ResponseError as e:
-            if "BUSYGROUP" not in str(e):
-                raise
+    def ensure_group(self, connect_timeout_s: float = 30.0, sleep=time.sleep) -> None:
+        """Create the group. Retries connection errors for a while: a new pod's first packets
+        can be refused until the cluster's NetworkPolicy controller admits its IP."""
+        deadline = time.monotonic() + connect_timeout_s
+        while True:
+            try:
+                self.r.xgroup_create(self.cfg.stream, GROUP, id="0", mkstream=True)
+                return
+            except ResponseError as e:
+                if "BUSYGROUP" not in str(e):
+                    raise
+                return
+            except (RedisConnectionError, RedisTimeoutError):
+                if time.monotonic() >= deadline or self.stopping:
+                    raise
+                log.info("redis not reachable yet; retrying")
+                sleep(0.5)
 
     def next_entry(self) -> Entry | None:
         """Reclaim a stalled entry first; otherwise block for a new one."""

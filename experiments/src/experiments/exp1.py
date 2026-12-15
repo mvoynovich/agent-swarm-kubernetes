@@ -25,7 +25,15 @@ from producer.seed import Burst, ensure_group, seed_shaped
 from redis import Redis
 from swarm_operator import manifests as m
 
-from .cluster import apply, ensure_namespace, kjson, kubectl, port_forward, set_gateway_env
+from .cluster import (
+    apply,
+    ensure_namespace,
+    image_digests,
+    kjson,
+    kubectl,
+    port_forward,
+    set_gateway_env,
+)
 
 TEAM, SWARM = "team-a", "exp1"
 ARMS = ("cpu", "keda")
@@ -162,6 +170,7 @@ def run_one(arm: str, rep: int, out_root: Path) -> dict:
             latencies.append(round(fin - enq[tid] / 1000, 3))
         summary = {
             "experiment": "exp1",
+            "images": image_digests(),
             "arm": arm,
             "rep": rep,
             "mock_seed": rep,

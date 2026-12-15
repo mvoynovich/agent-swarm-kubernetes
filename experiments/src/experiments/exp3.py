@@ -24,8 +24,17 @@ from pathlib import Path
 import httpx
 from producer.seed import ensure_group, seed
 from redis import Redis
+from swarm_operator import manifests as m
 
-from .cluster import apply, ensure_namespace, kjson, kubectl, port_forward, set_gateway_env
+from .cluster import (
+    apply,
+    ensure_namespace,
+    image_digests,
+    kjson,
+    kubectl,
+    port_forward,
+    set_gateway_env,
+)
 
 TEAM, SWARM = "team-a", "exp3"
 LIMIT = 20_000
@@ -50,9 +59,10 @@ def job_manifest(n: int) -> dict:
             "backoffLimit": 3,
             "activeDeadlineSeconds": TIMEOUT_S + 120,
             "template": {
-                "metadata": {"labels": {"app": "exp3-worker"}},
+                "metadata": {"labels": {"app": "exp3-worker", **m.ROLE_LABEL}},
                 "spec": {
                     "restartPolicy": "OnFailure",
+                    "securityContext": m.POD_SECURITY,
                     "terminationGracePeriodSeconds": 5,
                     # Workers on the agent nodes; Redis and the gateway own the server.
                     "affinity": {
@@ -76,6 +86,7 @@ def job_manifest(n: int) -> dict:
                             "name": "worker",
                             "image": IMAGE,
                             "imagePullPolicy": "Always",
+                            "securityContext": m.CONTAINER_SECURITY,
                             "env": [
                                 {"name": "REDIS_URL", "value": "redis://redis.swarm-system:6379/0"},
                                 {
@@ -105,9 +116,9 @@ _TOKENS = re.compile(r"^as_tokens_used_total\{(?P<labels>[^}]*)\} (?P<v>[0-9.e+]
 
 def tokens_used(gw: httpx.Client) -> int:
     total = 0.0
-    for m in _TOKENS.finditer(gw.get("/metrics").text):
-        if f'swarm="{SWARM}"' in m["labels"] and f'team="{TEAM}"' in m["labels"]:
-            total += float(m["v"])
+    for mt in _TOKENS.finditer(gw.get("/metrics").text):
+        if f'swarm="{SWARM}"' in mt["labels"] and f'team="{TEAM}"' in mt["labels"]:
+            total += float(mt["v"])
     return int(total)
 
 
@@ -192,6 +203,7 @@ def run_one(mode: str, n: int, rep: int, out_root: Path) -> dict:
         delta = tokens_used(gw) - tokens0
         summary = {
             "experiment": "exp3",
+            "images": image_digests(),
             "mode": mode,
             "concurrency": n,
             "rep": rep,
