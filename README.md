@@ -130,6 +130,8 @@ Each configuration runs at least **three times**. Results are reported as mean a
 
 Redis, the gateway (mock LLM) and 3 workers for the swarm `team-a/demo`:
 
+Ports 6379 and 8000 are published on `127.0.0.1` only, and must be free. Redis keeps its data in a named volume (AOF), so finish with `down -v`. Otherwise `meta.total_tasks` survives and the next seed reports "already seeded" (exit 3).
+
 ```bash
 docker compose --profile tools build
 docker compose up -d --wait                        # WORKERS=8 / BUDGET_MODE=post-call to vary
