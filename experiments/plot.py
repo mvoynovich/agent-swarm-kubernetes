@@ -315,9 +315,104 @@ def exp4() -> None:
     print(f"wrote {FIGURES / 'exp4_node_failure.png'}")
 
 
+def exp2() -> None:
+    cfgs = {"none": "No limits", "limits": "Quota + team\nrate limit"}
+    colors = {"none": "#f47230", "limits": "#257de0"}
+    runs = {
+        c: [
+            json.loads((p / "results.json").read_text())
+            for p in sorted((RESULTS / "exp2" / c).glob("rep*"))
+            if (p / "results.json").exists()
+        ]
+        for c in cfgs
+    }
+    if not any(runs.values()):
+        print("exp2: no results yet")
+        return
+    print("\nExperiment 2: noisy neighbor, team B (mean ± sd over reps)")
+    print(
+        f"{'config':8} {'reps':>4} {'B p50 s':>12} {'B p95 s':>12} {'B tasks/s':>12} "
+        f"{'A tasks/s':>12}"
+    )
+    for c, rs in runs.items():
+        if rs:
+            print(
+                f"{c:8} {len(rs):>4} {_ms([r['b_p50_s'] for r in rs]):>12} "
+                f"{_ms([r['b_p95_s'] for r in rs]):>12} "
+                f"{_ms2([r['b_throughput_per_s'] for r in rs]):>12} "
+                f"{_ms2([r['a_throughput_per_s'] for r in rs]):>12}"
+            )
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.6), dpi=200)
+    fig.patch.set_facecolor(SURFACE)
+    present = [c for c in cfgs if runs[c]]
+    panels = (
+        ("b_p95_s", "Team B p95 latency (s)", "{:.0f} s"),
+        ("b_throughput_per_s", "Team B throughput (tasks/s)", "{:.2f}"),
+    )
+    for ax, (key, title, fmt) in zip(axes, panels, strict=True):
+        ax.set_facecolor(SURFACE)
+        means = [statistics.mean(r[key] for r in runs[c]) for c in present]
+        sds = [
+            statistics.stdev([r[key] for r in runs[c]]) if len(runs[c]) > 1 else 0 for c in present
+        ]
+        x = range(len(present))
+        ax.bar(
+            x,
+            means,
+            width=0.55,
+            color=[colors[c] for c in present],
+            yerr=sds,
+            error_kw={"ecolor": TEXT2, "elinewidth": 1, "capsize": 3},
+            zorder=2,
+        )
+        for i, (mu, sd) in enumerate(zip(means, sds, strict=True)):
+            ax.text(
+                i, mu + sd + max(means) * 0.03, fmt.format(mu), ha="center", color=TEXT, fontsize=9
+            )
+        if key == "b_throughput_per_s":
+            rate = runs[present[0]][0]["b_rate"]
+            ax.axhline(rate, color=TEXT2, lw=0.8, ls=(0, (2, 2)), zorder=1)
+            ax.text(
+                len(present) - 0.5,
+                rate,
+                f" arrival\n {rate}/s",
+                color=TEXT2,
+                fontsize=8,
+                va="center",
+            )
+        ax.set_xticks(list(x), [cfgs[c] for c in present])
+        ax.set_title(title, color=TEXT, fontsize=10, loc="left")
+        ax.set_ylim(0, max(m_ + s_ for m_, s_ in zip(means, sds, strict=True)) * 1.18)
+        ax.yaxis.grid(True, color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        for s_ in ("top", "right"):
+            ax.spines[s_].set_visible(False)
+        for s_ in ("left", "bottom"):
+            ax.spines[s_].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=9)
+    n = max(len(rs) for rs in runs.values())
+    fig.suptitle(
+        f"Noisy neighbor: team A floods a shared 6 calls/s provider (mean ± sd, {n} runs)",
+        color=TEXT,
+        fontsize=10,
+        x=0.02,
+        ha="left",
+    )
+    FIGURES.mkdir(exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "exp2_noisy_neighbor.png", bbox_inches="tight")
+    print(f"wrote {FIGURES / 'exp2_noisy_neighbor.png'}")
+
+
+def _ms2(xs: list[float]) -> str:
+    sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
+    return f"{statistics.mean(xs):.2f} ± {sd:.2f}"
+
+
 if __name__ == "__main__":
     import sys
 
-    which = sys.argv[1:] or ["exp1", "exp3", "exp4"]
+    which = sys.argv[1:] or ["exp1", "exp2", "exp3", "exp4"]
     for name in which:
-        {"exp1": exp1, "exp3": exp3, "exp4": exp4}[name]()
+        {"exp1": exp1, "exp2": exp2, "exp3": exp3, "exp4": exp4}[name]()
