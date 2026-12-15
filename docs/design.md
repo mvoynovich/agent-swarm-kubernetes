@@ -81,6 +81,10 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
   `kubectl port-forward`, which the operator and harness use, is not affected. A new pod can be refused for its first seconds, until k3s's policy controller admits its IP, so the worker retries its first Redis connection for up to 30 s.
 - **Redis memory.** `maxmemory 400mb` with `noeviction`, below the 512 Mi limit. When full, Redis refuses writes instead of being OOM-killed or evicting keys.
 - **Reproducibility.** Every experiment's `results.json` records `images`: the gateway's running image digest and the worker tag's registry digest.
+- **Tenant namespaces:** label each one with `swarms.csci6962.dev/tenant=true` and `pod-security.kubernetes.io/enforce=restricted`. The harness does this through `ensure_namespace`. Without the tenant label, workers can't reach Redis and crash-loop after their 30 s retry.
+- **Prometheus** may scrape the gateway from a `monitoring` namespace.
+- **Results predate the hardening.** All committed experiment results were collected before this policy existed. A KEDA cold start now includes the policy controller's admission delay, a few seconds, before a new worker's first Redis call. So a rerun of Experiment 1 could show a slightly longer reaction time.
+- **Known limit:** the recorded worker digest is the registry tag's digest when the run is written, not what each pod pulled.
 - **Still deferred:** admin API authentication (above), a Redis password, RBAC on who may create AgentSwarms, and running the operator in-cluster under a minimal ServiceAccount.
 
 ### Errors

@@ -32,7 +32,10 @@ def apply(manifest: dict) -> None:
     kubectl("apply", "-f", "-", input=json.dumps(manifest))
 
 
-TENANT_LABEL = {"swarms.csci6962.dev/tenant": "true"}  # allowed by the swarm-system policy
+TENANT_LABEL = {
+    "swarms.csci6962.dev/tenant": "true",  # allowed by the swarm-system NetworkPolicy
+    "pod-security.kubernetes.io/enforce": "restricted",  # workers are checked, not just set
+}
 
 
 def ensure_namespace(ns: str) -> None:

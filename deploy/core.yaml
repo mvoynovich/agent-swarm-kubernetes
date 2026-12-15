@@ -163,3 +163,9 @@ spec:
             matchLabels: {kubernetes.io/metadata.name: keda}
       ports:
         - {port: 6379, protocol: TCP}
+    # Prometheus (when installed in "monitoring") scrapes the gateway's /metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports:
+        - {port: 8000, protocol: TCP}

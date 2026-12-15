@@ -116,7 +116,9 @@ class Worker:
         backoff_s: float = 1.0,
     ):
         self.cfg = cfg
-        self.r = redis or Redis.from_url(cfg.redis_url, decode_responses=True)
+        self.r = redis or Redis.from_url(
+            cfg.redis_url, decode_responses=True, socket_connect_timeout=2
+        )  # bounded connect, so the startup retry window holds even if packets are dropped
         self.m = metrics or Metrics()
         self.backoff_s = backoff_s
         self.stopping = False
