@@ -4,6 +4,7 @@ Examples:
   uv run run.py exp3 reservation-8 --rep 0     one run
   uv run run.py exp3 --reps 3                  the full 3 modes x {1, 8, 32} x 3 grid
   uv run run.py exp1 keda --rep 0              one Experiment 1 run (arms: cpu, keda)
+  uv run run.py exp4 --reps 1                  node-failure demo + no-failure baseline
 Output: experiments/results/<exp>/<config>/rep<N>/{samples.csv,results.json}
 """
 
@@ -11,14 +12,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from experiments import exp1, exp3
+from experiments import exp1, exp3, exp4
 
 OUT = Path(__file__).parent / "results"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("exp", choices=["exp1", "exp3"])
+    ap.add_argument("exp", choices=["exp1", "exp3", "exp4"])
     ap.add_argument("config", nargs="?", help="e.g. post-call-32; omit for the whole grid")
     ap.add_argument("--rep", type=int, help="run only this repetition")
     ap.add_argument("--reps", type=int, default=3)
@@ -26,15 +27,17 @@ def main() -> int:
     a = ap.parse_args()
 
     reps = [a.rep] if a.rep is not None else list(range(a.reps))
-    if a.exp == "exp1":
-        arms = [a.config] if a.config else list(exp1.ARMS)
-        if any(x not in exp1.ARMS for x in arms):
-            ap.error(f"unknown arm {a.config}")
+    if a.exp in ("exp1", "exp4"):
+        mod = exp1 if a.exp == "exp1" else exp4
+        choices = exp1.ARMS if a.exp == "exp1" else exp4.CONFIGS
+        arms = [a.config] if a.config else list(choices)
+        if any(x not in choices for x in arms):
+            ap.error(f"unknown config {a.config}; choose from {choices}")
         for rep in reps:
             for arm in arms:
-                if a.skip_done and (OUT / "exp1" / arm / f"rep{rep}" / "results.json").exists():
+                if a.skip_done and (OUT / a.exp / arm / f"rep{rep}" / "results.json").exists():
                     continue
-                exp1.run_one(arm, rep, OUT)
+                mod.run_one(arm, rep, OUT)
         return 0
 
     configs = exp3.configs()
