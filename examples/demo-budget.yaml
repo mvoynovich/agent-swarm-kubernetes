@@ -1,0 +1,14 @@
+# Demo: a swarm whose budget runs out partway. The gateway refuses calls past the budget
+# and the operator stops the swarm (phase BudgetExceeded, workers scaled to 0).
+apiVersion: swarms.csci6962.dev/v1
+kind: AgentSwarm
+metadata:
+  name: tight-budget
+  namespace: team-a
+spec:
+  goal: "Summarize support ticket {i}"
+  taskCount: 200
+  maxTokensPerTask: 256
+  maxAgents: 8
+  tokenBudget: 12000
+  llm: mock

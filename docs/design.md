@@ -196,6 +196,36 @@ A single demo, not a sweep.
    - time to drain compared with one baseline run with no failure.
 - **Figure:** results stored over time, with the stop and start marked.
 
+### Live-LLM validation (#35)
+
+This checks whether the mock behaves like a real model. The model is xAI `grok-4.20-0309-non-reasoning`, run on 2026-12-15 (`uv run run.py live`; the steps are in `docs/RUNNING.md`). Two guards were in place:
+
+- the gateway's platform cap, lowered to `SPEND_CAP_USD=1`;
+- a provider-side limit.
+
+**Part a.** The same 40 synthetic support-ticket prompts went through the gateway twice, at concurrency 4 with `max_tokens` 256. One pass used a mock budget, the other a live budget. Every call succeeded.
+
+| | Latency p50 | Latency p95 | Completion tokens, median | Prompt tokens, median | Hit `max_tokens` |
+|---|---|---|---|---|---|
+| mock | 2.29 s | 8.80 s | 188 | 200 (fixed) | 7 / 40 |
+| grok-4.20 | 1.80 s | 2.20 s | 115 | 230 | 0 / 40 |
+
+**Part b.** An `llm: live` AgentSwarm with 20 tasks and 4 agents ran through the operator and KEDA. It reached **Succeeded** with 20/20 tasks and 6,226 tokens in 33 s. KEDA scaled it to 4 agents. Total live spend for the validation was **$0.025**.
+
+**Reading the results:**
+
+- **Latency:** the mock's median is close to the real one, but its latency tail is far heavier. A log-normal with sigma 0.5 gives p95 ≈ 2.3× the median; the real model gave 1.2×.
+- **Tokens:** the mock produces about 60% more completion tokens, and it sometimes truncates at `max_tokens`, which the real model never did on these prompts.
+
+So the mock is pessimistic in both respects:
+
+- **Exp 3:** more tokens per call and longer calls put more tokens in flight. Post-call overshoot is therefore, if anything, overstated relative to this model. The reservation guarantee does not depend on the distribution.
+- **Exp 1:** KEDA's advantage does not depend on the latency tail, because CPU stays low either way.
+
+We did not recalibrate the mock. Doing so would have changed every committed result for a 40-call sample from one provider. A log-normal fit to the live calls gives latency median 1.8 s with sigma 0.15, and completion median 115 with sigma 0.16. The mock's configured values are median 2.0 s with sigma 0.5, and median 150 with sigma 0.5. In this sample of 40 it drew a median of 188, so recalibrating would mean setting `MOCK_LATENCY_SIGMA=0.15`, `MOCK_COMPLETION_MEDIAN=115` and `MOCK_COMPLETION_SIGMA=0.16`.
+
+- **Figure:** `live_validation.png`, the latency and completion-token CDFs for mock and live.
+
 ### Cut from the original plan
 
 - Steady and mixed-size workloads, and the second KEDA polling interval (Experiment 1)

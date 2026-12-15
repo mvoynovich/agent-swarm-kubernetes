@@ -1,0 +1,726 @@
+{
+ "mock": [
+  {
+   "i": 1,
+   "status": 200,
+   "latency_s": 4.8502,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 2,
+   "status": 200,
+   "latency_s": 2.2946,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 160,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 3,
+   "status": 200,
+   "latency_s": 4.752,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 71,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 4,
+   "status": 200,
+   "latency_s": 4.4391,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 188,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 5,
+   "status": 200,
+   "latency_s": 3.1731,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 6,
+   "status": 200,
+   "latency_s": 1.6994,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 177,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 7,
+   "status": 200,
+   "latency_s": 0.9843,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 165,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 8,
+   "status": 200,
+   "latency_s": 3.9963,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 188,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 9,
+   "status": 200,
+   "latency_s": 2.7112,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 217,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 10,
+   "status": 200,
+   "latency_s": 0.9722,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 247,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 11,
+   "status": 200,
+   "latency_s": 8.7974,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 114,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 12,
+   "status": 200,
+   "latency_s": 1.2615,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 133,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 13,
+   "status": 200,
+   "latency_s": 1.8618,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 254,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 14,
+   "status": 200,
+   "latency_s": 2.9902,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 63,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 15,
+   "status": 200,
+   "latency_s": 0.7193,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 85,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 16,
+   "status": 200,
+   "latency_s": 1.246,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 61,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 17,
+   "status": 200,
+   "latency_s": 0.9259,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 192,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 18,
+   "status": 200,
+   "latency_s": 1.2329,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 228,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 19,
+   "status": 200,
+   "latency_s": 1.519,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 253,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 20,
+   "status": 200,
+   "latency_s": 1.3579,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 225,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 21,
+   "status": 200,
+   "latency_s": 2.3842,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 192,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 22,
+   "status": 200,
+   "latency_s": 1.5159,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 23,
+   "status": 200,
+   "latency_s": 2.154,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 94,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 24,
+   "status": 200,
+   "latency_s": 0.8923,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 124,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 25,
+   "status": 200,
+   "latency_s": 3.5391,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 65,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 26,
+   "status": 200,
+   "latency_s": 2.1045,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 249,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 27,
+   "status": 200,
+   "latency_s": 2.2935,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 28,
+   "status": 200,
+   "latency_s": 1.7433,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 46,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 29,
+   "status": 200,
+   "latency_s": 1.831,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 30,
+   "status": 200,
+   "latency_s": 5.3545,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 115,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 31,
+   "status": 200,
+   "latency_s": 1.2466,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 124,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 32,
+   "status": 200,
+   "latency_s": 8.8937,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 221,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 33,
+   "status": 200,
+   "latency_s": 1.059,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 173,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 34,
+   "status": 200,
+   "latency_s": 3.1749,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 197,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 35,
+   "status": 200,
+   "latency_s": 4.7767,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 73,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 36,
+   "status": 200,
+   "latency_s": 2.3084,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 136,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 37,
+   "status": 200,
+   "latency_s": 5.1021,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  },
+  {
+   "i": 38,
+   "status": 200,
+   "latency_s": 3.328,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 201,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 39,
+   "status": 200,
+   "latency_s": 1.5018,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 159,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 40,
+   "status": 200,
+   "latency_s": 2.9215,
+   "model": "mock",
+   "prompt_tokens": 200,
+   "completion_tokens": 256,
+   "finish_reason": "length"
+  }
+ ],
+ "live": [
+  {
+   "i": 1,
+   "status": 200,
+   "latency_s": 1.9627,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 237,
+   "completion_tokens": 109,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 2,
+   "status": 200,
+   "latency_s": 2.1142,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 230,
+   "completion_tokens": 118,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 3,
+   "status": 200,
+   "latency_s": 2.2371,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 236,
+   "completion_tokens": 129,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 4,
+   "status": 200,
+   "latency_s": 1.9584,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 227,
+   "completion_tokens": 112,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 5,
+   "status": 200,
+   "latency_s": 1.5147,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 228,
+   "completion_tokens": 98,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 6,
+   "status": 200,
+   "latency_s": 1.3993,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 222,
+   "completion_tokens": 80,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 7,
+   "status": 200,
+   "latency_s": 1.6806,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 222,
+   "completion_tokens": 109,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 8,
+   "status": 200,
+   "latency_s": 2.043,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 238,
+   "completion_tokens": 127,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 9,
+   "status": 200,
+   "latency_s": 2.0892,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 220,
+   "completion_tokens": 133,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 10,
+   "status": 200,
+   "latency_s": 2.0894,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 236,
+   "completion_tokens": 141,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 11,
+   "status": 200,
+   "latency_s": 1.646,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 220,
+   "completion_tokens": 112,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 12,
+   "status": 200,
+   "latency_s": 2.1951,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 237,
+   "completion_tokens": 139,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 13,
+   "status": 200,
+   "latency_s": 1.7184,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 234,
+   "completion_tokens": 122,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 14,
+   "status": 200,
+   "latency_s": 1.7141,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 223,
+   "completion_tokens": 107,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 15,
+   "status": 200,
+   "latency_s": 1.9204,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 229,
+   "completion_tokens": 124,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 16,
+   "status": 200,
+   "latency_s": 1.413,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 220,
+   "completion_tokens": 83,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 17,
+   "status": 200,
+   "latency_s": 2.002,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 237,
+   "completion_tokens": 135,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 18,
+   "status": 200,
+   "latency_s": 1.6505,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 235,
+   "completion_tokens": 88,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 19,
+   "status": 200,
+   "latency_s": 1.8333,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 238,
+   "completion_tokens": 101,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 20,
+   "status": 200,
+   "latency_s": 1.9536,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 235,
+   "completion_tokens": 133,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 21,
+   "status": 200,
+   "latency_s": 1.7396,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 228,
+   "completion_tokens": 108,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 22,
+   "status": 200,
+   "latency_s": 1.7971,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 238,
+   "completion_tokens": 110,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 23,
+   "status": 200,
+   "latency_s": 1.7367,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 235,
+   "completion_tokens": 122,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 24,
+   "status": 200,
+   "latency_s": 1.9439,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 224,
+   "completion_tokens": 110,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 25,
+   "status": 200,
+   "latency_s": 1.866,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 240,
+   "completion_tokens": 136,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 26,
+   "status": 200,
+   "latency_s": 1.4393,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 238,
+   "completion_tokens": 100,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 27,
+   "status": 200,
+   "latency_s": 1.7541,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 230,
+   "completion_tokens": 121,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 28,
+   "status": 200,
+   "latency_s": 2.1664,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 220,
+   "completion_tokens": 150,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 29,
+   "status": 200,
+   "latency_s": 1.4407,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 231,
+   "completion_tokens": 99,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 30,
+   "status": 200,
+   "latency_s": 1.7103,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 238,
+   "completion_tokens": 119,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 31,
+   "status": 200,
+   "latency_s": 2.0486,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 233,
+   "completion_tokens": 156,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 32,
+   "status": 200,
+   "latency_s": 2.0565,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 237,
+   "completion_tokens": 126,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 33,
+   "status": 200,
+   "latency_s": 1.7743,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 230,
+   "completion_tokens": 116,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 34,
+   "status": 200,
+   "latency_s": 1.2399,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 237,
+   "completion_tokens": 82,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 35,
+   "status": 200,
+   "latency_s": 1.4358,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 224,
+   "completion_tokens": 112,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 36,
+   "status": 200,
+   "latency_s": 1.8397,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 222,
+   "completion_tokens": 108,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 37,
+   "status": 200,
+   "latency_s": 1.4826,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 228,
+   "completion_tokens": 113,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 38,
+   "status": 200,
+   "latency_s": 2.1107,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 229,
+   "completion_tokens": 140,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 39,
+   "status": 200,
+   "latency_s": 1.7495,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 223,
+   "completion_tokens": 117,
+   "finish_reason": "stop"
+  },
+  {
+   "i": 40,
+   "status": 200,
+   "latency_s": 1.535,
+   "model": "grok-4.20-0309-non-reasoning",
+   "prompt_tokens": 228,
+   "completion_tokens": 88,
+   "finish_reason": "stop"
+  }
+ ]
+}

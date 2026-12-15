@@ -1,0 +1,121 @@
+[
+ {
+  "t": 0.0
+ },
+ {
+  "t": 2.1,
+  "agents": 0,
+  "phase": "Pending",
+  "tasksDone": 0,
+  "tasksTotal": 0,
+  "tokensUsed": 0
+ },
+ {
+  "t": 4.2,
+  "agents": 0,
+  "phase": "Pending",
+  "tasksDone": 0,
+  "tasksTotal": 0,
+  "tokensUsed": 0
+ },
+ {
+  "t": 6.3,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 2,
+  "tasksTotal": 20,
+  "tokensUsed": 625
+ },
+ {
+  "t": 8.4,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 2,
+  "tasksTotal": 20,
+  "tokensUsed": 625
+ },
+ {
+  "t": 10.4,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1543
+ },
+ {
+  "t": 12.5,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1543
+ },
+ {
+  "t": 14.6,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1543
+ },
+ {
+  "t": 16.7,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 8,
+  "tasksTotal": 20,
+  "tokensUsed": 2484
+ },
+ {
+  "t": 18.7,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 8,
+  "tasksTotal": 20,
+  "tokensUsed": 2484
+ },
+ {
+  "t": 20.8,
+  "agents": 4,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 18,
+  "tasksTotal": 20,
+  "tokensUsed": 5603
+ },
+ {
+  "t": 22.9,
+  "agents": 4,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 18,
+  "tasksTotal": 20,
+  "tokensUsed": 5603
+ },
+ {
+  "t": 25.0,
+  "agents": 4,
+  "phase": "Running",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 18,
+  "tasksTotal": 20,
+  "tokensUsed": 5603
+ },
+ {
+  "t": 27.0,
+  "agents": 0,
+  "finishedAt": "2026-12-15T16:42:18Z",
+  "phase": "Succeeded",
+  "startedAt": "2026-12-15T16:41:58Z",
+  "tasksDone": 20,
+  "tasksTotal": 20,
+  "tokensUsed": 6226
+ }
+]

@@ -405,6 +405,66 @@ def exp2() -> None:
     print(f"wrote {FIGURES / 'exp2_noisy_neighbor.png'}")
 
 
+def live() -> None:
+    f = RESULTS / "live" / "calls.json"
+    if not f.exists():
+        print("live: no results yet")
+        return
+    calls = json.loads(f.read_text())
+    res = json.loads((RESULTS / "live" / "results.json").read_text())
+    a = res["part_a"]
+    print(f"\nLive validation: mock vs {a['live_provider']} ({a['n']} identical prompts)")
+    for k in ("mock", "live"):
+        m = a[k]
+        print(
+            f"{k:5} ok {m['ok']}/{m['calls']}  p50 {m['latency_p50_s']}s  p95 {m['latency_p95_s']}s"
+            f"  completion median {m['completion_tokens_median']}  prompt median "
+            f"{m['prompt_tokens_median']}  truncated {m['truncated_at_max_tokens']}"
+        )
+    print(f"live spend this run ${a['spend_this_run_usd']:.4f} (cap ${a['cap_usd']})")
+    if "part_b" in res:
+        print(f"end-to-end live AgentSwarm: {res['part_b']}")
+
+    colors = {"mock": "#257de0", "live": "#f47230"}
+    labels = {"mock": "mock", "live": a["live_provider"]}
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.8), dpi=200)
+    fig.patch.set_facecolor(SURFACE)
+    for ax, key, xlabel in (
+        (axes[0], "latency_s", "Call latency (s)"),
+        (axes[1], "completion_tokens", "Completion tokens per call"),
+    ):
+        ax.set_facecolor(SURFACE)
+        for k in ("mock", "live"):
+            xs = sorted(r[key] for r in calls[k] if r["status"] == 200)
+            ys = [(i + 1) / len(xs) for i in range(len(xs))]
+            ax.step(xs, ys, where="post", color=colors[k], lw=2, label=labels[k])
+        ax.yaxis.grid(True, color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        for s_ in ("top", "right"):
+            ax.spines[s_].set_visible(False)
+        for s_ in ("left", "bottom"):
+            ax.spines[s_].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=9)
+        ax.set_xlabel(xlabel, color=TEXT2)
+        ax.set_ylabel("Fraction of calls", color=TEXT2)
+        ax.set_ylim(0, 1.02)
+    axes[1].axvline(a["max_tokens"], color=TEXT2, lw=0.8, ls=(0, (2, 2)))
+    axes[1].text(
+        a["max_tokens"],
+        1.03,
+        "max_tokens",
+        color=TEXT2,
+        fontsize=8,
+        ha="center",
+        transform=axes[1].get_xaxis_transform(),
+    )
+    axes[0].legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="lower right")
+    fig.tight_layout()
+    FIGURES.mkdir(exist_ok=True)
+    fig.savefig(FIGURES / "live_validation.png")
+    print(f"wrote {FIGURES / 'live_validation.png'}")
+
+
 def _ms2(xs: list[float]) -> str:
     sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
     return f"{statistics.mean(xs):.2f} ± {sd:.2f}"
@@ -413,6 +473,6 @@ def _ms2(xs: list[float]) -> str:
 if __name__ == "__main__":
     import sys
 
-    which = sys.argv[1:] or ["exp1", "exp2", "exp3", "exp4"]
+    which = sys.argv[1:] or ["exp1", "exp2", "exp3", "exp4", "live"]
     for name in which:
-        {"exp1": exp1, "exp2": exp2, "exp3": exp3, "exp4": exp4}[name]()
+        {"exp1": exp1, "exp2": exp2, "exp3": exp3, "exp4": exp4, "live": live}[name]()

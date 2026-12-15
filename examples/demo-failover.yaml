@@ -1,0 +1,13 @@
+# Demo: a longer swarm to stop a node under (docker stop k3d-swarm-agent-1).
+apiVersion: swarms.csci6962.dev/v1
+kind: AgentSwarm
+metadata:
+  name: failover
+  namespace: team-a
+spec:
+  goal: "Summarize support ticket {i}"
+  taskCount: 300
+  maxTokensPerTask: 256
+  maxAgents: 6
+  tokenBudget: 1000000
+  llm: mock
