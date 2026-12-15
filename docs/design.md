@@ -83,7 +83,19 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
 - **Reproducibility.** Every experiment's `results.json` records `images`: the gateway's running image digest and the worker tag's registry digest.
 - **Tenant namespaces:** label each one with `swarms.csci6962.dev/tenant=true` and `pod-security.kubernetes.io/enforce=restricted`. The harness does this through `ensure_namespace`. Without the tenant label, workers can't reach Redis and crash-loop after their 30 s retry.
 - **Prometheus** may scrape the gateway from a `monitoring` namespace.
-- **Results predate the hardening.** All committed experiment results were collected before this policy existed. A KEDA cold start now includes the policy controller's admission delay, a few seconds, before a new worker's first Redis call. So a rerun of Experiment 1 could show a slightly longer reaction time.
+- **Results were rerun after the hardening (2026-12-15).** Every committed Exp 1–4 result comes from the hardened cluster. The pre-hardening results are in git history at `960baea`. No conclusion changed:
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Exp 1, KEDA p50 / p95 | 32.1 / 45.8 s | 32.4 / 46.0 s |
+  | Exp 1, KEDA reaction | 5.7 ± 0.6 s | 3.9 ± 2.5 s |
+  | Exp 1, CPU HPA p50 / p95 | 301.7 / 570.8 s | 272.3 / 541.5 s (see the CPU-arm note under Experiment 1) |
+  | Exp 2, team B p95, no limits / limits | 71.4 / 6.3 s | 76.7 / 6.3 s |
+  | Exp 3, post-call overshoot at 8 / 32 agents | +13.9 / +56.6 % | +13.9 / +56.6 % |
+  | Exp 3, reservation at 32 agents | −15.0 % | −14.4 % |
+  | Exp 4, lost / duplicate / reclaimed, drain time | 0 / 0 / 3, 203 s | 0 / 0 / 3, 204 s |
+
+  Most Exp 3 runs are identical because the mock is seeded per rep. The policy controller's admission delay did not measurably slow KEDA's reaction.
 - **Known limit:** the recorded worker digest is the registry tag's digest when the run is written, not what each pod pulled.
 - **Still deferred:** admin API authentication (above), a Redis password, RBAC on who may create AgentSwarms, and running the operator in-cluster under a minimal ServiceAccount.
 
@@ -155,7 +167,7 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
   - replica count over time;
   - idle pod-minutes: replica-minutes while lag + pending = 0.
 - **Figure:** two panels sharing the time axis, from rep 0: queue depth (lag + pending) above, replica count below, for both arms. A table gives latency, reaction time, idle and total pod-minutes, and time to last result as mean ± sd. Total pod-minutes is the cost comparison. Idle pod-minutes alone favour an arm whose queue never empties. Pod-minutes are integrated over each run's sampling window, which ends at about 300 s for KEDA (1 pod still in cooldown) and at drain, about 810 s, for CPU.
-- **CPU-arm start state:** the HPA has no CPU reading for its first 30–50 s, because metrics-server needs a scrape after pod start, so it cannot scale during that window. This doesn't affect the result: the highest utilization it observed in any run was 28% against the 50% target.
+- **CPU-arm start state:** the HPA has no CPU reading for its first 30–50 s, because metrics-server needs a scrape after pod start, so it cannot scale during that window. In the post-hardening reruns (rep 2), the HPA's first reading came from worker startup and was 102%, against the 50% target. The HPA scaled 1 → 3 at 30 s and fell back to 1 at 74 s, after the readings had dropped to single digits. It never scaled with the queue. That brief scale-up is why the CPU arm's mean p50 dropped from 302 s to 272 s, and its sd grew. The plot table now reports how many reps scaled ("1/3") next to the reaction time. Apart from that startup reading, utilization never went above 18% in any rerun.
 
 ### Experiment 3: budget enforcement
 

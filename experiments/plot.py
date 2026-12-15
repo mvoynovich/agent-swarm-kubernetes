@@ -187,7 +187,7 @@ def exp1() -> None:
         return
     print("\nExperiment 1: autoscaling (mean ± sd over reps)")
     print(
-        f"{'arm':10} {'reps':>4} {'p50 s':>12} {'p95 s':>12} {'reaction s':>12} "
+        f"{'arm':10} {'reps':>4} {'p50 s':>12} {'p95 s':>12} {'reaction s':>12} {'scaled':>7} "
         f"{'idle pod-min':>13} {'pod-min':>12} {'drained s':>12}"
     )
     for arm, rs in runs.items():
@@ -195,10 +195,14 @@ def exp1() -> None:
             print(
                 f"{arm:10} {len(rs):>4} {_ms([r['p50'] for r in rs]):>12} "
                 f"{_ms([r['p95'] for r in rs]):>12} {_ms([r['reaction_s'] for r in rs]):>12} "
+                f"{sum(r['reaction_s'] is not None for r in rs)}/{len(rs):<5} "
                 f"{_ms([r['idle_pod_min'] for r in rs]):>13} "
                 f"{_ms([r['pod_min'] for r in rs]):>12} {_ms([r['drain_s'] for r in rs]):>12}"
             )
-    print("reaction n/a = never scaled; idle = replicas while lag + pending = 0")
+    print(
+        "reaction = mean over the reps that scaled (n/a = none); "
+        "idle = replicas while lag + pending = 0"
+    )
 
     fig, (top, bot) = plt.subplots(
         2,

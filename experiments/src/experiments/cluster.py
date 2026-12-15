@@ -67,7 +67,8 @@ def image_digests() -> dict[str, str | None]:
                 "application/vnd.docker.distribution.manifest.v2+json"
             },
         )
-        out["worker"] = r.headers.get("Docker-Content-Digest")
+        d = r.headers.get("Docker-Content-Digest")
+        out["worker"] = f"swarm-registry:5000/as-worker@{d}" if d else None
     except httpx.HTTPError:
         pass
     return out
