@@ -1,0 +1,29 @@
+[project]
+name = "experiments"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Matthew Voynovich", email = "143434817+mvoynovich@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "matplotlib>=3.11.2",
+    "producer",
+    "redis>=5",
+]
+
+[project.scripts]
+experiments = "experiments:main"
+
+[build-system]
+requires = ["uv_build>=0.12.18,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+producer = { path = "../producer", editable = true }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
