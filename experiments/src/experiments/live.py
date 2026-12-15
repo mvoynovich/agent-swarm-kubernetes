@@ -4,8 +4,10 @@ Part A sends the same N prompts through the gateway twice, once to a mock budget
 live one, and records per-call latency and token counts. Part B is the end-to-end check: an
 AgentSwarm with `llm: live` run by the operator (start `operator/run.sh` first).
 
-Spend guard: the gateway's platform cap is lowered to SPEND_CAP_USD for the run, and the
-harness refuses to start if the live spend counter is already above it.
+Spend guard: before any part runs, the gateway's platform cap is lowered to SPEND_CAP_USD and
+the harness refuses to start if the live spend counter is already at it. Each part's numbers,
+start time and image digests are kept under part_a / part_b in results.json; rerunning one
+part replaces only that part.
 """
 
 from __future__ import annotations
@@ -115,31 +117,49 @@ def _summary(rows: list[dict]) -> dict:
     }
 
 
+def _spend(port: int) -> dict:
+    return httpx.get(f"http://127.0.0.1:{port}/admin/spend", timeout=30).json()
+
+
+def guard() -> dict:
+    """Lower the platform cap and refuse to start if live spend is already at it. Runs before
+    every part that makes live calls."""
+    set_gateway_env(SPEND_CAP_USD=SPEND_CAP_USD)
+    with port_forward("gateway", 8000) as port:
+        before = _spend(port)
+    if before["spend_usd"] >= float(SPEND_CAP_USD):
+        raise SystemExit(f"live spend {before} already at the cap; not starting")
+    return before
+
+
 def part_a(out: Path) -> dict:
     """Same prompts through the gateway to mock and to live."""
-    set_gateway_env(SPEND_CAP_USD=SPEND_CAP_USD)
     ps = prompts(N)
     res: dict = {"n": N, "concurrency": CONCURRENCY, "max_tokens": MAX_TOKENS}
+    swarms = (("val-mock", "mock"), ("val-live", "live"))
     with port_forward("gateway", 8000) as port:
+        before = _spend(port)
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=30) as h:
-            before = h.get("/admin/spend").json()
-            if before["spend_usd"] >= float(SPEND_CAP_USD):
-                raise SystemExit(f"live spend {before} already at the cap; not starting")
-            for swarm, llm in (("val-mock", "mock"), ("val-live", "live")):
-                r = h.put(f"/admin/swarms/{TEAM}/{swarm}", json={"token_limit": 10**6, "llm": llm})
-                r.raise_for_status()
+            try:
+                for swarm, llm in swarms:
+                    r = h.put(
+                        f"/admin/swarms/{TEAM}/{swarm}", json={"token_limit": 10**6, "llm": llm}
+                    )
+                    r.raise_for_status()
 
-        async def both() -> tuple[list[dict], list[dict]]:
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=90) as c:
-                return await _batch(c, "val-mock", ps), await _batch(c, "val-live", ps)
+                async def both() -> tuple[list[dict], list[dict]]:
+                    async with httpx.AsyncClient(
+                        base_url=f"http://127.0.0.1:{port}", timeout=90
+                    ) as c:
+                        return await _batch(c, "val-mock", ps), await _batch(c, "val-live", ps)
 
-        mock_rows, live_rows = asyncio.run(both())
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=30) as h:
-            after = h.get("/admin/spend").json()
-            res["live_provider"] = next((r["model"] for r in live_rows if "model" in r), None)
-            for swarm in ("val-mock", "val-live"):
-                h.delete(f"/admin/swarms/{TEAM}/{swarm}")
+                mock_rows, live_rows = asyncio.run(both())
+            finally:
+                for swarm, _ in swarms:
+                    h.delete(f"/admin/swarms/{TEAM}/{swarm}")
+        after = _spend(port)
     res |= {
+        "live_provider": next((r["model"] for r in live_rows if "model" in r), None),
         "spend_before_usd": before["spend_usd"],
         "spend_after_usd": after["spend_usd"],
         "spend_this_run_usd": round(after["spend_usd"] - before["spend_usd"], 6),
@@ -171,6 +191,8 @@ def part_b(out: Path, tasks: int = 20, agents: int = 4, timeout_s: int = 300) ->
             "llm": "live",
         },
     }
+    with port_forward("gateway", 8000) as port:
+        before = _spend(port)
     kubectl("apply", "-f", "-", input=json.dumps(manifest))
     t0 = time.time()
     trace = []
@@ -182,30 +204,45 @@ def part_b(out: Path, tasks: int = 20, agents: int = 4, timeout_s: int = 300) ->
             break
         time.sleep(2)
     (out / "swarm_status.json").write_text(json.dumps(trace, indent=1))
+    wall = round(time.time() - t0, 1)
     kubectl("-n", TEAM, "delete", "agentswarm", SWARM, "--wait=true")
+    with port_forward("gateway", 8000) as port:
+        after = _spend(port)
     return {
         "tasks": tasks,
         "max_agents": agents,
         "phase": st.get("phase"),
         "tasks_done": st.get("tasksDone"),
         "tokens_used": st.get("tokensUsed"),
-        "wall_s": round(time.time() - t0, 1),
+        "wall_s": wall,
+        "spend_this_run_usd": round(after["spend_usd"] - before["spend_usd"], 6),
         "peak_agents": max((s.get("agents") or 0) for s in trace) if trace else 0,
     }
 
 
+PARTS = ("a", "b", "ab")
+
+
 def run(out_root: Path, parts: str = "ab") -> dict:
+    """Run the parts asked for and merge them into results.json, so `live b` keeps part a."""
+    if parts not in PARTS:
+        raise SystemExit(f"live: parts must be one of {PARTS}, not {parts!r}")
     out = out_root / "live"
     out.mkdir(parents=True, exist_ok=True)
-    res: dict = {"started": datetime.now(UTC).isoformat(timespec="seconds")}
-    if "a" in parts:
-        res["part_a"] = part_a(out)
-        print(json.dumps(res["part_a"], indent=1))
-    if "b" in parts:
-        res["part_b"] = part_b(out)
-        print(json.dumps(res["part_b"], indent=1))
+    f = out / "results.json"
+    res: dict = json.loads(f.read_text()) if f.exists() else {}
+    started = datetime.now(UTC).isoformat(timespec="seconds")
+    guard()
+    for part, fn in (("a", part_a), ("b", part_b)):
+        if part in parts:
+            r = fn(out)
+            r["started"] = started
+            r["images"] = image_digests()
+            res[f"part_{part}"] = r
+            print(json.dumps(r, indent=1))
     with port_forward("gateway", 8000) as port:
-        res["spend_total_usd"] = httpx.get(f"http://127.0.0.1:{port}/admin/spend").json()
-    res["images"] = image_digests()
-    (out / "results.json").write_text(json.dumps(res, indent=1))
+        res["spend_total_usd"] = _spend(port)
+    res.pop("started", None)
+    res.pop("images", None)
+    f.write_text(json.dumps(res, indent=1))
     return res

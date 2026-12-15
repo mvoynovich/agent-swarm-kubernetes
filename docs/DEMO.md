@@ -146,7 +146,7 @@ Show each figure from `experiments/figures/`:
 | Symptom | Fix |
 |---|---|
 | A swarm stays `Pending` | Is the operator terminal running? Restart `operator/run.sh`. |
-| Workers are stuck in `CrashLoopBackOff` right after scale-up | This is normal for a few seconds: the network policy admits new pods after a short delay and workers retry for up to 30 s. |
+| New workers show `Running` but not `Ready` for a few seconds | This is normal. The network policy admits new pods after a short delay, and workers retry their first Redis connection for up to 30 s. If one ends up in `CrashLoopBackOff`, check `kubectl get ns team-a --show-labels` for the tenant label. |
 | `kubectl apply` says the name exists | Delete the old swarm first. Its finalizer cleans up the Redis keys. |
 | Live calls return `503 spend_cap_reached` | `curl -s -X DELETE localhost:18001/admin/spend` resets the platform counter. |
 | agent-1 is still down after the failover scene | `docker start k3d-swarm-agent-1` |

@@ -85,11 +85,12 @@ By default every swarm uses the free, seeded mock LLM. A swarm uses a real model
 
 ### Put the API key in a Secret
 
-Do this in your own terminal. `read -s` keeps the key off the screen and out of your shell history:
+Do this in your own terminal. The key never appears on screen, in shell history or on any command line (`ps` can't see it):
 
 ```bash
-read -s LIVE_KEY
-kubectl -n swarm-system create secret generic live-llm --from-literal=LIVE_API_KEY="$LIVE_KEY"
+read -rs "LIVE_KEY?API key: "          # zsh;  bash: read -rsp 'API key: ' LIVE_KEY; echo
+printf %s "$LIVE_KEY" | kubectl -n swarm-system create secret generic live-llm \
+  --from-file=LIVE_API_KEY=/dev/stdin
 unset LIVE_KEY
 
 kubectl -n swarm-system set env deploy/gateway LIVE_PROVIDER=xai SPEND_CAP_USD=1
@@ -99,17 +100,22 @@ The gateway reads the key only at startup. The `set env` restarts it; if nothing
 
 ### Spending guards
 
-- **Provider limit:** set a spend limit in the provider's console first.
-- **Platform cap:** `SPEND_CAP_USD` (default 5) is the gateway's cap. Each live call reserves its worst-case cost against it before going out. At the cap, calls get `503 spend_cap_reached`.
-- **Per-swarm budget:** `tokenBudget` caps each swarm on its own.
+- **Provider limit (the only hard ceiling):** set a spend limit in the provider's console before anything else.
+- **Platform cap:** `SPEND_CAP_USD` (default 5) is enforced by the gateway. Each live call reserves its worst-case cost against it before going out, and calls at the cap get `503 spend_cap_reached`. It protects against bugs and runaway swarms, **not against a tenant**:
+  - the gateway's `/admin/*` routes and Redis have no authentication yet;
+  - tenant worker pods can reach both, so a tenant could reset the counter or raise its own budget.
+
+  See #56.
+- **Per-swarm budget:** `tokenBudget` caps each swarm on its own, with the same caveat.
 
 ### Run the validation
 
+Run nothing else on the cluster at the same time, or the latency numbers include contention. Part b needs `operator/run.sh` running in another terminal.
+
 ```bash
-operator/run.sh &                     # needed for part b only
 cd experiments
-uv run run.py live                    # a = mock vs live on 40 prompts, b = live AgentSwarm
-uv run plot.py live                   # figures/live_validation.png + a table
+uv run run.py live          # or: live a / live b. Each part replaces only its own entry in results.json
+uv run plot.py live         # figures/live_validation.png + a table
 ```
 
 Part a sends the same 40 prompts through the gateway, once to the mock and once to the live model, and records latency and tokens per call. Part b runs a 20-task, 4-agent AgentSwarm with `llm: live` through the operator and KEDA. The whole run costs about $0.03 on grok-4.20.
@@ -118,8 +124,10 @@ Part a sends the same 40 prompts through the gateway, once to the mock and once 
 
 ```bash
 kubectl -n swarm-system delete secret live-llm
-kubectl -n swarm-system rollout restart deploy/gateway
+kubectl -n swarm-system set env deploy/gateway LIVE_PROVIDER- SPEND_CAP_USD-   # back to core.yaml
 ```
+
+`deploy/up.sh` would not remove these env vars: `kubectl apply` keeps fields it never set. When you're done with live runs, also revoke or rotate the key in the provider's console.
 
 ## 5. Experiments (mock LLM)
 

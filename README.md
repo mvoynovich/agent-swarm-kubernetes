@@ -161,7 +161,7 @@ docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
 
 ```bash
 deploy/up.sh && kubectl apply -f deploy/crd.yaml
-operator/run.sh &
-kubectl apply -f examples/research-a.yaml
+operator/run.sh                                  # in its own terminal; it logs there
+kubectl apply -f examples/research-a.yaml        # in another
 kubectl get agentswarms -A -w
 ```
