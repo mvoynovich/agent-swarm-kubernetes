@@ -1,0 +1,64 @@
+# Local data plane: Redis + gateway (mock LLM) + N workers for one swarm.
+# Quick start: see README "Run locally".
+name: agent-swarm
+
+x-swarm: &swarm team-a/demo
+
+services:
+  redis:
+    image: redis:7.4.12-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6379:6379"]  # loopback only: Redis has no auth
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  gateway:
+    build: ./gateway
+    image: localhost:5050/as-gateway:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      BUDGET_MODE: ${BUDGET_MODE:-reservation}
+      MOCK_SEED: ${MOCK_SEED:-0}
+    ports: ["127.0.0.1:8000:8000"]  # loopback only: the admin API has no auth
+    init: true
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 2s
+      retries: 15
+
+  worker:
+    build: ./worker
+    image: localhost:5050/as-worker:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      GATEWAY_URL: http://gateway:8000
+      SWARM: *swarm
+    deploy:
+      replicas: ${WORKERS:-3}
+    # A worker exits 0 when the budget is exhausted: don't restart it then. Cap restarts so a
+    # config error (exit 2 on a 400) stops instead of looping.
+    restart: on-failure:5
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/metrics')"]
+      interval: 2s
+      retries: 15
+    depends_on:
+      gateway: {condition: service_healthy}
+
+  producer:
+    build: ./producer
+    image: localhost:5050/as-producer:dev
+    profiles: [tools]
+    init: true  # forward SIGTERM so a stop doesn't SIGKILL mid-batch  # run on demand: docker compose run --rm producer ...
+    entrypoint: ["producer", "--redis-url", "redis://redis:6379/0"]
+    depends_on:
+      redis: {condition: service_healthy}
+
+volumes:
+  redis-data:
