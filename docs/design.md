@@ -127,6 +127,7 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
 ### Experiment 1: autoscaling
 
 - **Configurations:** CPU HPA (`autoscaling/v2`, `minReplicas` 1) vs. KEDA (`lagCount` + `pendingEntriesCount`, pollingInterval 5, cooldown 60). Both arms use the same `behavior` block (scale-down stabilisation 30 s) and `maxAgents` 10.
+- **How the arms are built:** the harness creates the worker Deployment plus either the KEDA ScaledObject or the CPU HPA directly, using the operator's manifest builders. So both arms run the same worker spec and the same `behavior` block, and the AgentSwarm spec needs no autoscaler field.
 - **Workload:** bursty. 3 bursts of 120 tasks at t = 0, 100 and 200 s. A run lasts about 5 minutes, or until drained.
 - **Measures:**
   - p50 and p95 task latency;
@@ -138,7 +139,9 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
 ### Experiment 3: budget enforcement
 
 - **Configurations:** 3 enforcement modes (#41) × concurrency {1, 8, 32}. Concurrency is a fixed replica count with no autoscaler. If 32 pods don't fit beside monitoring, the grid falls back to {1, 4, 16}, and the report says so. That makes 27 runs.
-- **Workload:** budget 20,000 tokens, 500 tasks seeded, so every run exhausts the budget. A run ends when every worker has exited or after 120 s.
+- **Workload:** budget 20,000 tokens, 500 tasks seeded, so every run exhausts the budget. A run ends when every worker has exited or after **300 s**. The original 120 s cut N=1 runs short: about 57 calls at about 2 s each.
+- **Reading the results:** the figure plots *spend relative to budget*, `(consumed − limit) / limit`, which is negative when reservation stops early. *Overshoot* in the glossary sense is `max(0, ·)` of that value. Self-report matching post-call exactly holds only under these conditions: reports go out after every task, synchronously, before the next task; report lag is milliseconds against about 2 s calls; admission is identical; and the mock is seeded per task. With batched or delayed reports, self-report would overshoot more.
+- **How N agents start together:** the workers run as a Kubernetes Job (`parallelism = completions = N`), so "every worker has exited" is observable. A Deployment would restart workers that exit 0 on a 402. The harness waits until all N pods are ready and blocked on the stream, then seeds all 500 tasks in one burst. Otherwise the first pods to start would spend the budget before the others arrive.
 - **Measure:** **Overshoot** % = (Δ`as_tokens_used_total` − limit) / limit. It is not computed from `budget.used`, because in self-reporting mode that field only holds what the agents report.
 - **Figure:** overshoot % against concurrency, one line per mode, with error bars from the 3 runs.
 
