@@ -146,8 +146,9 @@ def exp1_metrics(run_dir: Path) -> dict:
     rows = _samples(run_dir / "samples.csv")
     base = rows[0]["replicas"]
     reaction = next((r["t"] for r in rows if r["replicas"] > base), None)
-    idle = 0.0
+    idle = total = 0.0
     for a, b in zip(rows, rows[1:], strict=False):
+        total += a["replicas"] * (b["t"] - a["t"])
         if a["lag"] + a["pending"] == 0:
             idle += a["replicas"] * (b["t"] - a["t"])
     lat = d["latencies_s"]
@@ -156,6 +157,8 @@ def exp1_metrics(run_dir: Path) -> dict:
         "p95": _pct(lat, 0.95),
         "reaction_s": reaction,
         "idle_pod_min": idle / 60,
+        "pod_min": total / 60,
+        "drain_s": next((r["t"] for r in rows if r["results"] >= d["tasks_total"]), None),
         "results": d["results_stored"],
         "rows": rows,
         "bursts": d["bursts"],
@@ -185,15 +188,17 @@ def exp1() -> None:
     print("\nExperiment 1: autoscaling (mean ± sd over reps)")
     print(
         f"{'arm':10} {'reps':>4} {'p50 s':>12} {'p95 s':>12} {'reaction s':>12} "
-        f"{'idle pod-min':>13}"
+        f"{'idle pod-min':>13} {'pod-min':>12} {'drained s':>12}"
     )
     for arm, rs in runs.items():
         if rs:
             print(
                 f"{arm:10} {len(rs):>4} {_ms([r['p50'] for r in rs]):>12} "
                 f"{_ms([r['p95'] for r in rs]):>12} {_ms([r['reaction_s'] for r in rs]):>12} "
-                f"{_ms([r['idle_pod_min'] for r in rs]):>13}"
+                f"{_ms([r['idle_pod_min'] for r in rs]):>13} "
+                f"{_ms([r['pod_min'] for r in rs]):>12} {_ms([r['drain_s'] for r in rs]):>12}"
             )
+    print("reaction n/a = never scaled; idle = replicas while lag + pending = 0")
 
     fig, (top, bot) = plt.subplots(
         2,
@@ -246,9 +251,8 @@ def exp1() -> None:
         fontsize=10,
         loc="left",
     )
-    fig.tight_layout()
     FIGURES.mkdir(exist_ok=True)
-    fig.savefig(FIGURES / "exp1_autoscaling.png")
+    fig.savefig(FIGURES / "exp1_autoscaling.png", bbox_inches="tight")
     print(f"wrote {FIGURES / 'exp1_autoscaling.png'}")
 
 
