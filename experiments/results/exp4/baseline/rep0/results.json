@@ -1,0 +1,19 @@
+{
+ "experiment": "exp4",
+ "config": "baseline",
+ "rep": 0,
+ "replicas": 6,
+ "placement": {
+  "k3d-swarm-agent-0": 3,
+  "k3d-swarm-agent-1": 3
+ },
+ "tasks_total": 300,
+ "results_stored": 300,
+ "lost": 0,
+ "dup_attempts": 0,
+ "reclaimed_tasks": 0,
+ "events": {
+  "drained": 121.17
+ },
+ "time_to_drain_s": 121.17
+}
