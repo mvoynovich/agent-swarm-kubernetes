@@ -48,6 +48,10 @@ The team and swarm are implied by the stream key. There is no attempt field: the
 
 `XACK` happens only after the result is written, so delivery is at-least-once, and exactly one result is stored per task.
 
+**Configuration (env):** `REDIS_URL`, `GATEWAY_URL` (base URL without `/v1`), `SWARM` (`team/swarm`; the stream is `as:{team}:{swarm}:tasks`), `POD_NAME` (consumer name), `MIN_IDLE_MS` (60000), `MAX_DELIVERIES` (5), `METRICS_PORT` (9000). The worker creates the consumer group idempotently at `0` on start.
+
+**Gateway errors, in the worker:** 429 and 404, plus gateway unreachable: back off and retry the same task in-process. 502: leave it un-acked and move on (it is reclaimed). 402 and 503: stop and exit 0. 400: exit non-zero. On SIGTERM the worker finishes the current task and exits.
+
 Accounting for Experiment 4: lost = `total_tasks − HLEN results` once the swarm has drained. Reprocessed = `dup_attempts`.
 
 ## Gateway HTTP API
@@ -198,6 +202,8 @@ One gateway-global env var, `BUDGET_MODE=reservation|post-call|self-report` (def
 In all modes the gateway adds actual usage to `consumed` when the response arrives.
 
 **Usage report:** after writing its Result, the worker calls `POST /v1/usage` (header `X-Swarm`, body `{task_id, prompt_tokens, completion_tokens}`) in every mode. The gateway applies it to `used` only in `self-report` mode and ignores it otherwise. So in `self-report` the counter lags by the time the worker spends writing its result.
+
+The worker reports after **every** task, never in batches. This is the most favourable version of self-reporting, and it adds no tunable batch size. It makes `self-report` overshoot match `post-call` in practice. That is a finding, not a defect: what matters is checking before a call, not who does the counting.
 
 ### Reservation (reservation mode)
 
