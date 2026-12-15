@@ -134,7 +134,8 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
   - scaling reaction time: from the first burst to the first replica increase;
   - replica count over time;
   - idle pod-minutes: replica-minutes while lag + pending = 0.
-- **Figure:** replica count over time for both arms, with queue depth (lag + pending) shaded behind it, from one representative run. A table gives latency, reaction time and idle pod-minutes as mean ± sd.
+- **Figure:** two panels sharing the time axis, from rep 0: queue depth (lag + pending) above, replica count below, for both arms. A table gives latency, reaction time, idle and total pod-minutes, and time to last result as mean ± sd. Total pod-minutes is the cost comparison. Idle pod-minutes alone favour an arm whose queue never empties. Pod-minutes are integrated over each run's sampling window, which ends at about 300 s for KEDA (1 pod still in cooldown) and at drain, about 810 s, for CPU.
+- **CPU-arm start state:** the HPA has no CPU reading for its first 30–50 s, because metrics-server needs a scrape after pod start, so it cannot scale during that window. This doesn't affect the result: the highest utilization it observed in any run was 28% against the 50% target.
 
 ### Experiment 3: budget enforcement
 

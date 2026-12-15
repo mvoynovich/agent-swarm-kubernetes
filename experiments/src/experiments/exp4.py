@@ -116,32 +116,39 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
         t0 = time.time()
         events: dict[str, float] = {}
         rows = []
-        while True:
-            t = time.time() - t0
-            done = r.hlen(f"as:{TEAM}:{SWARM}:results")
-            grp = r.xinfo_groups(f"as:{TEAM}:{SWARM}:tasks")[0]
-            rows.append(
-                {
-                    "t": round(t, 2),
-                    "results": done,
-                    "lag": grp.get("lag") or 0,
-                    "pending": grp["pending"],
-                    "dup_attempts": int(r.hget(f"as:{TEAM}:{SWARM}:meta", "dup_attempts") or 0),
-                }
-            )
-            if config == "failure" and "stop" not in events and done >= FAIL_AT * TASKS:
-                subprocess.run(["docker", "stop", FAIL_NODE], check=True, capture_output=True)
-                events["stop"] = round(time.time() - t0, 2)
-                print(f"   stopped {FAIL_NODE} at t={events['stop']}s ({done} results)", flush=True)
-            if done >= TASKS:
-                events["drained"] = round(t, 2)
-                break
-            if t > MAX_S:
-                break
-            time.sleep(1)
-        if "stop" in events:
-            subprocess.run(["docker", "start", FAIL_NODE], check=True, capture_output=True)
-            events["start"] = round(time.time() - t0, 2)
+        try:
+            while True:
+                t = time.time() - t0
+                done = r.hlen(f"as:{TEAM}:{SWARM}:results")
+                grp = r.xinfo_groups(f"as:{TEAM}:{SWARM}:tasks")[0]
+                rows.append(
+                    {
+                        "t": round(t, 2),
+                        "results": done,
+                        "lag": grp.get("lag") or 0,
+                        "pending": grp["pending"],
+                        "dup_attempts": int(r.hget(f"as:{TEAM}:{SWARM}:meta", "dup_attempts") or 0),
+                    }
+                )
+                if config == "failure" and "stop" not in events and done >= FAIL_AT * TASKS:
+                    subprocess.run(["docker", "stop", FAIL_NODE], check=True, capture_output=True)
+                    events["stop"] = round(time.time() - t0, 2)
+                    print(
+                        f"   stopped {FAIL_NODE} at t={events['stop']}s ({done} results)",
+                        flush=True,
+                    )
+                if done >= TASKS:
+                    events["drained"] = round(t, 2)
+                    break
+                if t > MAX_S:
+                    break
+                time.sleep(1)
+        finally:
+            # Always restart the node, even if the loop raised: a stopped agent node would
+            # silently halve every later experiment.
+            if "stop" in events:
+                subprocess.run(["docker", "start", FAIL_NODE], check=True, capture_output=True)
+                events["start"] = round(time.time() - t0, 2)
 
         done = r.hlen(f"as:{TEAM}:{SWARM}:results")
         meta = r.hgetall(f"as:{TEAM}:{SWARM}:meta")
