@@ -34,8 +34,15 @@ def ensure_namespace(ns: str) -> None:
     apply({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": ns}})
 
 
+# Every experiment knob on the gateway, at its baseline. set_gateway_env resets anything a
+# harness doesn't pass, so one experiment's limits never leak into the next.
+GATEWAY_BASELINE = {"MOCK_RATE_LIMIT_RPS": "0", "TEAM_RATE_LIMIT_RPS": "0"}
+
+
 def set_gateway_env(**env: str) -> None:
-    """Set gateway env vars; waits for the rollout only if something actually changed."""
+    """Set gateway env vars (unlisted experiment knobs reset to GATEWAY_BASELINE); waits for the
+    rollout only if something actually changed."""
+    env = {**GATEWAY_BASELINE, **env}
     dep = kjson("-n", SYSTEM_NS, "get", "deploy/gateway")
     cur = {
         e["name"]: e.get("value")

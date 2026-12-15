@@ -160,6 +160,7 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
   - Harness: `experiments/src/experiments/exp2.py`.
 - **Measures:** team B's p95 task latency and throughput.
 - **Figure:** one bar chart in two panels (p95 latency, throughput with the arrival rate marked), since the two measures have different units.
+- **Reading the results:** team B's arrivals span about 124 s, so its throughput is capped near the arrival rate and mostly reflects the drain tail. Read it together with p95. The "limits" arm doesn't separate the two mechanisms. With `pods: 8`, team A still demands about 4 calls/s, so the **gateway's 3 calls/s team limit is the one that binds**. The quota alone would leave team A at about 4 of the provider's 6 calls/s. That ablation is out of scope.
 
 ### Experiment 4: node-failure demo
 
