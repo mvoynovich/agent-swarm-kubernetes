@@ -233,3 +233,35 @@ def test_non_gateway_503_does_not_stop_worker(redis, gateway, monkeypatch):
     monkeypatch.setattr(w.llm.chat.completions, "create", proxy_503)
     assert w.run(exit_when_idle=True) is Stop.IDLE  # not SPEND_CAP
     assert pending(redis) == 2
+
+
+def test_ensure_group_retries_connection_errors_at_startup(redis):
+    """A new pod's first connections can be refused until NetworkPolicy admits its IP."""
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    w = make_worker("http://127.0.0.1:9")
+    real = w.r.xgroup_create
+    calls = {"n": 0}
+
+    def flaky(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise RedisConnectionError("Connection refused")
+        return real(*a, **kw)
+
+    w.r.xgroup_create = flaky
+    w.ensure_group(sleep=lambda _s: None)
+    assert calls["n"] == 3
+
+
+def test_ensure_group_gives_up_after_timeout(redis):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    w = make_worker("http://127.0.0.1:9")
+
+    def down(*a, **kw):
+        raise RedisConnectionError("Connection refused")
+
+    w.r.xgroup_create = down
+    with pytest.raises(RedisConnectionError):
+        w.ensure_group(connect_timeout_s=0, sleep=lambda _s: None)

@@ -23,7 +23,15 @@ from producer.seed import seed
 from redis import Redis
 from swarm_operator import manifests as m
 
-from .cluster import apply, ensure_namespace, kjson, kubectl, port_forward, set_gateway_env
+from .cluster import (
+    apply,
+    ensure_namespace,
+    image_digests,
+    kjson,
+    kubectl,
+    port_forward,
+    set_gateway_env,
+)
 
 TEAM, SWARM = "team-a", "exp4"
 REPLICAS, TASKS = 6, 300
@@ -157,6 +165,7 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
         ]
         summary = {
             "experiment": "exp4",
+            "images": image_digests(),
             "config": config,
             "rep": rep,
             "replicas": REPLICAS,

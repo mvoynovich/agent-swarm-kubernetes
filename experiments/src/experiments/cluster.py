@@ -8,6 +8,8 @@ import socket
 import subprocess
 import time
 
+import httpx
+
 CTX = "k3d-swarm"
 SYSTEM_NS = "swarm-system"
 
@@ -30,8 +32,42 @@ def apply(manifest: dict) -> None:
     kubectl("apply", "-f", "-", input=json.dumps(manifest))
 
 
+TENANT_LABEL = {"swarms.csci6962.dev/tenant": "true"}  # allowed by the swarm-system policy
+
+
 def ensure_namespace(ns: str) -> None:
-    apply({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": ns}})
+    """A tenant namespace. Its label is what lets its workers reach Redis and the gateway."""
+    apply(
+        {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": ns, "labels": TENANT_LABEL}}
+    )
+
+
+REGISTRY = "http://localhost:5050"  # the k3d registry as seen from the host
+
+
+def image_digests() -> dict[str, str | None]:
+    """Content digests of the images a run uses, so results record exactly which build ran:
+    the gateway from its running pod, the worker from the registry tag pods pull (Always)."""
+    out: dict[str, str | None] = {"gateway": None, "worker": None}
+    pods = kjson("-n", SYSTEM_NS, "get", "pods", "-l", "app=gateway").get("items", [])
+    for p in pods:
+        for c in p.get("status", {}).get("containerStatuses", []):
+            if c.get("ready"):
+                out["gateway"] = c.get("imageID")
+    try:
+        r = httpx.head(
+            f"{REGISTRY}/v2/as-worker/manifests/dev",
+            timeout=5,
+            headers={
+                "Accept": "application/vnd.oci.image.index.v1+json, "
+                "application/vnd.docker.distribution.manifest.list.v2+json, "
+                "application/vnd.docker.distribution.manifest.v2+json"
+            },
+        )
+        out["worker"] = r.headers.get("Docker-Content-Digest")
+    except httpx.HTTPError:
+        pass
+    return out
 
 
 # Every experiment knob on the gateway, at its baseline. set_gateway_env resets anything a

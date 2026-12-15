@@ -67,6 +67,22 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
 - Team and swarm names must be DNS-1123 labels (`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`), so they can't collide inside `as:{team}:{swarm}:*` keys.
 - The admin API shares the port with `/v1` and has no authentication. Accepted for the deadline: tenant pods are trusted. The post-deadline fix is a separate admin port plus a NetworkPolicy that only lets the operator reach it.
 
+### Cluster hardening (in place)
+
+- **Pod security.** `swarm-system` enforces the *restricted* Pod Security Standard. Every pod, including Redis, the gateway, the operator's workers and the Experiment Jobs, runs:
+  - as non-root (uid 10001; Redis as its own uid 999);
+  - with no privilege escalation and all capabilities dropped;
+  - with a read-only root filesystem and the default seccomp profile.
+- **NetworkPolicy `platform-ingress` in `swarm-system`.** Redis and the gateway accept traffic only from:
+  - pods in `swarm-system`;
+  - pods labelled `swarms.csci6962.dev/role=worker` in namespaces labelled `swarms.csci6962.dev/tenant=true`. Only admins can set namespace labels, and the harness sets this one;
+  - the `keda` namespace, on Redis only, for the stream-lag scaler.
+
+  `kubectl port-forward`, which the operator and harness use, is not affected. A new pod can be refused for its first seconds, until k3s's policy controller admits its IP, so the worker retries its first Redis connection for up to 30 s.
+- **Redis memory.** `maxmemory 400mb` with `noeviction`, below the 512 Mi limit. When full, Redis refuses writes instead of being OOM-killed or evicting keys.
+- **Reproducibility.** Every experiment's `results.json` records `images`: the gateway's running image digest and the worker tag's registry digest.
+- **Still deferred:** admin API authentication (above), a Redis password, RBAC on who may create AgentSwarms, and running the operator in-cluster under a minimal ServiceAccount.
+
 ### Errors
 
 Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
