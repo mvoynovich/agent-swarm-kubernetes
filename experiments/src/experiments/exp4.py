@@ -34,15 +34,9 @@ CONFIGS = ("failure", "baseline")
 
 
 def spread_deployment() -> dict:
+    """The operator's worker Deployment already spreads pods across the agent nodes."""
     d = m.worker_deployment(TEAM, SWARM, replicas=REPLICAS)
-    d["spec"]["template"]["spec"]["topologySpreadConstraints"] = [
-        {
-            "maxSkew": 1,
-            "topologyKey": "kubernetes.io/hostname",
-            "whenUnsatisfiable": "DoNotSchedule",
-            "labelSelector": {"matchLabels": {"app": m.worker_name(SWARM)}},
-        }
-    ]
+    assert d["spec"]["template"]["spec"]["topologySpreadConstraints"]
     return d
 
 
