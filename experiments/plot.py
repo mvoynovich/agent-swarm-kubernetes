@@ -130,7 +130,10 @@ ARM_LABEL = {"cpu": "CPU HPA", "keda": "KEDA (lag + pending)"}
 
 def _samples(path: Path) -> list[dict]:
     with open(path) as f:
-        return [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
+        return [
+            {k: float(v) if v not in ("", None) else None for k, v in row.items()}
+            for row in csv.DictReader(f)
+        ]
 
 
 def _pct(xs: list[float], q: float) -> float:

@@ -32,7 +32,7 @@ ARMS = ("cpu", "keda")
 MAX_AGENTS = 10
 BURSTS = [Burst(0, 120), Burst(100, 120), Burst(200, 120)]
 TOTAL = sum(b.count for b in BURSTS)
-RUN_S, MAX_S = 300, 600
+RUN_S, MAX_S = 300, 900  # one CPU-HPA worker needs ~750 s for 360 tasks
 GOAL = "Summarize support ticket {i}"
 
 
@@ -68,6 +68,16 @@ def reset_keys(r: Redis, gw: httpx.Client) -> None:
 def deployment_replicas() -> tuple[int, int]:
     st = kjson("-n", TEAM, "get", "deploy", m.worker_name(SWARM)).get("status", {})
     return st.get("replicas", 0) or 0, st.get("readyReplicas", 0) or 0
+
+
+def hpa_cpu_pct(arm: str) -> int | None:
+    """CPU arm: the utilization the HPA itself observes (why it does or doesn't scale)."""
+    if arm != "cpu":
+        return None
+    for mt in kjson("-n", TEAM, "get", "hpa", SWARM).get("status", {}).get("currentMetrics") or []:
+        if mt.get("type") == "Resource":
+            return mt["resource"]["current"].get("averageUtilization")
+    return None
 
 
 def wait_steady(arm: str) -> None:
@@ -136,6 +146,7 @@ def run_one(arm: str, rep: int, out_root: Path) -> dict:
                     "lag": grp.get("lag") or 0,
                     "pending": grp["pending"],
                     "results": done,
+                    "hpa_cpu_pct": hpa_cpu_pct(arm),
                 }
             )
             drained = done >= TOTAL and not seeder.is_alive()
