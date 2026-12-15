@@ -24,6 +24,7 @@ build-backend = "uv_build"
 dev = [
     "gateway",
     "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
     "ruff>=0.17.7",
     "uvicorn>=0.57.0",
 ]
@@ -33,6 +34,7 @@ gateway = { path = "../gateway", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 60
 
 [tool.ruff]
 line-length = 100

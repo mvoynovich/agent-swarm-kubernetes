@@ -57,7 +57,7 @@ def test_spend_cap_stops_worker(redis, gateway, monkeypatch):
         )
         import openai
 
-        raise openai.APIStatusError("cap", response=resp, body=None)
+        raise openai.APIStatusError("cap", response=resp, body={"code": "spend_cap_reached"})
 
     url = gateway()
     register(url)
@@ -158,3 +158,78 @@ def test_usage_reported_in_self_report_mode(redis, gateway):
     make_worker(url).run(exit_when_idle=True)
     b = httpx.get(f"{url}/admin/swarms/{TEAM}/{SWARM}").json()
     assert b["used"] == b["consumed"] > 0
+
+
+def test_retry_past_min_idle_is_not_stolen(redis, gateway):
+    """A task retried in-process for longer than MIN_IDLE_MS stays with its worker."""
+    url = gateway()
+    seed(redis, 1)
+    a = make_worker(url, "a", min_idle_ms=300)
+    thief = make_worker(url, "thief", min_idle_ms=300)
+    threading.Timer(1.2, register, args=(url,)).start()  # 404 unknown_swarm for 1.2 s
+    ta = threading.Thread(target=a.run, kwargs={"exit_when_idle": True})
+    ta.start()
+    time.sleep(0.1)
+    assert thief.run(exit_when_idle=True) is Stop.IDLE  # finds nothing to reclaim
+    ta.join(10)
+    (res,) = results(redis).values()
+    assert res["worker"] == "a" and res["attempts"] == 1
+    assert redis.hget(META, "dup_attempts") is None
+
+
+def test_client_timeout_leaves_task_for_reclaim(redis, gateway, monkeypatch):
+    import openai
+
+    url = gateway()
+    register(url)
+    seed(redis, 1)
+    w = make_worker(url)
+    calls = []
+
+    def timeout(*a, **k):
+        calls.append(1)
+        raise openai.APITimeoutError(request=httpx.Request("POST", "http://x"))
+
+    monkeypatch.setattr(w.llm.chat.completions, "create", timeout)
+    assert w.run(exit_when_idle=True) is Stop.IDLE
+    assert len(calls) == 1 and pending(redis) == 1  # no second, billed call
+
+
+def test_malformed_entry_gets_failed_result(redis, gateway):
+    url = gateway()
+    register(url)
+    seed(redis, 1)
+    redis.xadd(STREAM, {"task_id": "t-bad", "prompt": "p", "max_tokens": "lots"})
+    eid = redis.xadd(STREAM, {"prompt": "no id"})
+    make_worker(url).run(exit_when_idle=True)
+    res = results(redis)
+    assert res["t-000001"]["status"] == "ok"
+    assert res["t-bad"]["status"] == "failed" and res[eid]["status"] == "failed"
+    assert pending(redis) == 0
+
+
+def test_wrong_gateway_url_is_fatal(redis, gateway):
+    url = gateway()
+    register(url)
+    seed(redis, 1)
+    with pytest.raises(Fatal):
+        make_worker(url + "/v1").run(exit_when_idle=True)  # plain FastAPI 404
+
+
+def test_non_gateway_503_does_not_stop_worker(redis, gateway, monkeypatch):
+    import openai
+
+    url = gateway()
+    register(url)
+    seed(redis, 2)
+    w = make_worker(url)
+
+    def proxy_503(*a, **k):
+        resp = httpx.Response(
+            503, text="upstream connect error", request=httpx.Request("POST", "http://x")
+        )
+        raise openai.APIStatusError("proxy", response=resp, body=None)
+
+    monkeypatch.setattr(w.llm.chat.completions, "create", proxy_503)
+    assert w.run(exit_when_idle=True) is Stop.IDLE  # not SPEND_CAP
+    assert pending(redis) == 2

@@ -118,12 +118,14 @@ class Worker:
         self.m = metrics or Metrics()
         self.backoff_s = backoff_s
         self.stopping = False
+        self.claim_cursor = "0-0"
         # SDK retries off: the worker owns retry policy per the error table.
         self.llm = openai.OpenAI(
             api_key="unused",
             base_url=f"{cfg.gateway_url}/v1",
             max_retries=0,
-            timeout=180,
+            # Below MIN_IDLE_MS, so a slow call times out before another worker reclaims it.
+            timeout=max(5.0, cfg.min_idle_ms / 1000 - 10),
             default_headers={"X-Swarm": cfg.x_swarm},
         )
         self.http = httpx.Client(
@@ -142,9 +144,11 @@ class Worker:
     def next_entry(self) -> Entry | None:
         """Reclaim a stalled entry first; otherwise block for a new one."""
         c = self.cfg
-        _, claimed, _ = self.r.xautoclaim(
-            c.stream, GROUP, c.consumer, c.min_idle_ms, start_id="0-0", count=1
+        cursor, claimed, _ = self.r.xautoclaim(
+            c.stream, GROUP, c.consumer, c.min_idle_ms, start_id=self.claim_cursor, count=1
         )
+        # Keep scanning the PEL across calls (each call only scans 10 x COUNT entries).
+        self.claim_cursor = cursor if isinstance(cursor, str) else cursor.decode()
         claimed = [m for m in claimed if m and m[1] is not None]  # skip deleted entries
         if claimed:
             entry_id, fields = claimed[0]
@@ -182,9 +186,37 @@ class Worker:
             .replace("+00:00", "Z"),
         }
 
+    def keep(self, e: Entry) -> bool:
+        """Reset the entry's idle time while retrying in-process, so it isn't reclaimed
+        mid-retry. False if another worker has taken it over."""
+        c = self.cfg
+        return bool(self.r.xclaim(c.stream, GROUP, c.consumer, 0, [e.entry_id], justid=True))
+
+    def backoff(self, e: Entry, retry_after: str | None = None) -> Stop | None:
+        """Sleep before retrying the same entry. Returns a Stop or None to keep retrying."""
+        try:
+            delay = float(retry_after) if retry_after else self.backoff_s
+        except ValueError:
+            delay = self.backoff_s
+        time.sleep(delay)
+        if self.stopping:
+            return Stop.SIGNAL  # un-acked: reclaimed by another worker
+        return None
+
     def handle(self, e: Entry) -> Stop | None:
         c = self.cfg
         t0 = time.perf_counter()
+        f = e.fields
+        try:
+            if not f.get("task_id") or "prompt" not in f:
+                raise ValueError("missing task_id or prompt")
+            max_tokens = int(f.get("max_tokens", 256))
+        except (ValueError, TypeError) as err:
+            log.error("malformed entry %s: %s", e.entry_id, err)
+            e.fields = {**f, "task_id": f.get("task_id") or e.entry_id}
+            self.store(e, self.result(e, "failed", output=f"malformed task: {err}"))
+            self.m.tasks.labels(c.team, c.swarm, "failed").inc()
+            return None
         if e.deliveries > c.max_deliveries:
             log.warning("poison task %s after %d deliveries", e.fields.get("task_id"), e.deliveries)
             self.store(e, self.result(e, "failed", output="poison: delivery limit exceeded"))
@@ -195,32 +227,44 @@ class Worker:
             try:
                 resp = self.llm.chat.completions.create(
                     model="any",
-                    messages=[{"role": "user", "content": e.fields["prompt"]}],
-                    max_tokens=int(e.fields.get("max_tokens", 256)),
+                    messages=[{"role": "user", "content": f["prompt"]}],
+                    max_tokens=max_tokens,
                 )
                 break
             except openai.APIStatusError as err:
-                code = err.status_code
-                if code == 402:
+                # Branch on the gateway's error code, not just the status: a proxy's 503 or
+                # a wrong URL's 404 must not look like the spend cap or an unknown swarm.
+                status, code = err.status_code, getattr(err, "code", None)
+                if status == 402 and code == "budget_exhausted":
                     return Stop.BUDGET
-                if code == 503:
+                if status == 503 and code == "spend_cap_reached":
                     return Stop.SPEND_CAP
-                if code in (429, 404):
-                    ra = err.response.headers.get("retry-after")
-                    time.sleep(float(ra) if ra else self.backoff_s)
-                    if self.stopping:
-                        return Stop.SIGNAL  # un-acked: reclaimed by another worker
+                if status == 429 or (status == 404 and code == "unknown_swarm"):
+                    if not self.keep(e):
+                        return None  # another worker took it over
+                    stop = self.backoff(e, err.response.headers.get("retry-after"))
+                    if stop:
+                        return stop
                     continue
-                if code == 400:
-                    raise Fatal(f"gateway rejected request: {err}") from err
+                if status in (400, 404):
+                    raise Fatal(f"gateway rejected request ({status} {code}): {err}") from err
                 # 502 and anything unexpected: leave un-acked; it will be reclaimed.
-                log.warning("task %s: gateway %d, leaving for reclaim", e.fields["task_id"], code)
+                log.warning(
+                    "task %s: gateway %d %s, leaving for reclaim", f["task_id"], status, code
+                )
+                return None
+            except openai.APITimeoutError:
+                # The gateway may still be running the call: don't make a second, billed
+                # call. Leave the entry for reclaim.
+                log.warning("task %s: gateway call timed out, leaving for reclaim", f["task_id"])
                 return None
             except openai.APIConnectionError:
                 log.warning("gateway unreachable; retrying")
-                time.sleep(self.backoff_s)
-                if self.stopping:
-                    return Stop.SIGNAL
+                if not self.keep(e):
+                    return None
+                stop = self.backoff(e)
+                if stop:
+                    return stop
                 continue
 
         u = resp.usage
