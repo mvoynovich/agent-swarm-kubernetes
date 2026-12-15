@@ -1,0 +1,84 @@
+# AgentSwarm CRD (docs/design.md, "Operator and AgentSwarm").
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: agentswarms.swarms.csci6962.dev
+spec:
+  group: swarms.csci6962.dev
+  scope: Namespaced
+  names:
+    kind: AgentSwarm
+    plural: agentswarms
+    singular: agentswarm
+    shortNames: [swarm, swarms]
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Phase, type: string, jsonPath: .status.phase}
+        - {name: Done, type: integer, jsonPath: .status.tasksDone}
+        - {name: Total, type: integer, jsonPath: .status.tasksTotal}
+        - {name: Tokens, type: integer, jsonPath: .status.tokensUsed}
+        - {name: Agents, type: integer, jsonPath: .status.agents}
+        - {name: Age, type: date, jsonPath: .metadata.creationTimestamp}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [goal, maxAgents, tokenBudget]
+              x-kubernetes-validations:
+                - rule: "self.goal == oldSelf.goal"
+                  message: goal is immutable
+                - rule: "has(self.taskCount) == has(oldSelf.taskCount) && (!has(self.taskCount) || self.taskCount == oldSelf.taskCount)"
+                  message: taskCount is immutable
+                - rule: "self.maxTokensPerTask == oldSelf.maxTokensPerTask"
+                  message: maxTokensPerTask is immutable
+                - rule: "self.tokenBudget == oldSelf.tokenBudget"
+                  message: tokenBudget is immutable
+                - rule: "self.llm == oldSelf.llm"
+                  message: llm is immutable
+              properties:
+                goal:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+                  description: Prompt template; {i} is the 1-based task index.
+                taskCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                  description: Absent = tasks are seeded by an external producer.
+                maxTokensPerTask:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                  default: 256
+                maxAgents:
+                  type: integer
+                  minimum: 1
+                  maximum: 20
+                tokenBudget:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000000000
+                llm:
+                  type: string
+                  enum: [mock, live]
+                  default: mock
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+              properties:
+                phase: {type: string, enum: [Pending, Running, Succeeded, BudgetExceeded]}
+                tasksTotal: {type: integer}
+                tasksDone: {type: integer}
+                tokensUsed: {type: integer}
+                agents: {type: integer}
+                startedAt: {type: string}
+                finishedAt: {type: string}
+                message: {type: string}

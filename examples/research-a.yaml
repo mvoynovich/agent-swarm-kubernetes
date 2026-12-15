@@ -1,0 +1,12 @@
+apiVersion: swarms.csci6962.dev/v1
+kind: AgentSwarm
+metadata:
+  name: research-a
+  namespace: team-a
+spec:
+  goal: "Summarize support ticket {i}"
+  taskCount: 100
+  maxTokensPerTask: 256
+  maxAgents: 10
+  tokenBudget: 50000
+  llm: mock
