@@ -71,13 +71,15 @@ def _create(api_call, *args) -> None:
 @kopf.on.create(GROUP, VERSION, PLURAL)
 def create(spec, name, namespace, body, patch, **_):
     team, swarm = namespace, name
-    # 1. Budget (the gateway is the only writer of budget keys).
-    r = gateway().put(
-        f"/admin/swarms/{team}/{swarm}",
-        json={"token_limit": spec["tokenBudget"], "llm": spec.get("llm", "mock")},
-    )
-    if r.status_code >= 400:
-        raise kopf.PermanentError(f"gateway refused the budget: {r.text}")
+    # 1. Budget (the gateway is the only writer of budget keys). Only PUT when absent: a PUT
+    # replaces the budget, and kopf retries this handler after any later failure.
+    if gateway().get(f"/admin/swarms/{team}/{swarm}").status_code == 404:
+        r = gateway().put(
+            f"/admin/swarms/{team}/{swarm}",
+            json={"token_limit": spec["tokenBudget"], "llm": spec.get("llm", "mock")},
+        )
+        if r.status_code >= 400:
+            raise kopf.PermanentError(f"gateway refused the budget: {r.text}")
 
     # 2. Owned resources, garbage-collected with the AgentSwarm.
     dep = m.worker_deployment(team, swarm)
@@ -146,15 +148,30 @@ def observe(team: str, swarm: str) -> Observed:
     )
 
 
-def stop_swarm(team: str, swarm: str) -> None:
-    """Terminal phase: no more agents. Delete the ScaledObject, then scale to 0."""
+def _ignore_404(call, *args) -> None:
     try:
-        kubernetes.client.CustomObjectsApi().delete_namespaced_custom_object(
-            "keda.sh", "v1alpha1", team, "scaledobjects", swarm
-        )
+        call(*args)
     except ApiException as e:
         if e.status != 404:
             raise
+
+
+def stop_swarm(team: str, swarm: str) -> None:
+    """No more agents: delete the autoscaler (KEDA ScaledObject, or the Experiment 1 CPU HPA
+    of the same name), then scale the workers to 0."""
+    _ignore_404(
+        kubernetes.client.CustomObjectsApi().delete_namespaced_custom_object,
+        "keda.sh",
+        "v1alpha1",
+        team,
+        "scaledobjects",
+        swarm,
+    )
+    _ignore_404(
+        kubernetes.client.AutoscalingV2Api().delete_namespaced_horizontal_pod_autoscaler,
+        swarm,
+        team,
+    )
     try:
         kubernetes.client.AppsV1Api().patch_namespaced_deployment_scale(
             m.worker_name(swarm), team, {"spec": {"replicas": 0}}
@@ -172,7 +189,7 @@ def stop_swarm(team: str, swarm: str) -> None:
     idle=0,
     when=lambda status, **_: status.get("phase") not in TERMINAL,
 )
-def status_timer(name, namespace, status, patch, **_):
+def status_timer(name, namespace, status, patch, body, **_):
     obs = observe(namespace, name)
     phase = decide(status.get("phase"), obs)
     patch.status.update(
@@ -184,21 +201,49 @@ def status_timer(name, namespace, status, patch, **_):
             "agents": obs.agents,
         }
     )
-    if phase == "Running" and not status.get("startedAt"):
+    if phase != "Pending" and not status.get("startedAt"):
         patch.status["startedAt"] = now()
+    message = spend_cap_message()
+    if message != status.get("message"):
+        patch.status["message"] = message
     if phase in TERMINAL:
         stop_swarm(namespace, name)
         patch.status["finishedAt"] = now()
         patch.status["agents"] = 0
         kopf.info(
-            patch,
+            body,
             reason=phase,
             message=f"{obs.done}/{obs.total_tasks} tasks, {obs.consumed} tokens",
         )
 
 
+def spend_cap_message() -> str | None:
+    """design.md: when the spend cap is reached the swarm stays Running, with a message."""
+    try:
+        s = gateway().get("/admin/spend").json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    if s.get("spend_usd", 0) >= s.get("cap_usd", float("inf")):
+        return "live-provider spend cap reached; live calls are refused"
+    return None
+
+
+def workers_running(team: str, swarm: str) -> int:
+    pods = kubernetes.client.CoreV1Api().list_namespaced_pod(
+        team, label_selector=f"app={m.worker_name(swarm)}"
+    )
+    return len(pods.items)
+
+
 @kopf.on.delete(GROUP, VERSION, PLURAL)
 def delete(name, namespace, **_):
-    """Finalizer: clear the gateway budget and the swarm's Redis keys."""
-    gateway().delete(f"/admin/swarms/{namespace}/{name}")
+    """Finalizer: stop the workers, wait until none is left (a terminating worker still
+    finishes its task and would recreate keys), then clear the budget and Redis keys."""
+    stop_swarm(namespace, name)
+    n = workers_running(namespace, name)
+    if n:
+        raise kopf.TemporaryError(f"waiting for {n} worker pod(s) to stop", delay=5)
+    r = gateway().delete(f"/admin/swarms/{namespace}/{name}")
+    if r.status_code >= 500:
+        raise kopf.TemporaryError(f"gateway: {r.status_code}", delay=5)
     redis().delete(*(f"as:{namespace}:{name}:{k}" for k in ("tasks", "results", "meta")))

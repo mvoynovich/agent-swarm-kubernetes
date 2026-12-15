@@ -60,6 +60,17 @@ def worker_deployment(team: str, swarm: str, replicas: int = 0) -> dict:
                             }
                         }
                     },
+                    # Spread across the agent nodes (Experiment 4). Honor taints so a
+                    # stopped (NotReady) node is left out of the skew calculation.
+                    "topologySpreadConstraints": [
+                        {
+                            "maxSkew": 1,
+                            "topologyKey": "kubernetes.io/hostname",
+                            "whenUnsatisfiable": "DoNotSchedule",
+                            "nodeTaintsPolicy": "Honor",
+                            "labelSelector": {"matchLabels": {"app": worker_name(swarm)}},
+                        }
+                    ],
                     "containers": [
                         {
                             "name": "worker",

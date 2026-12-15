@@ -27,6 +27,11 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
+          required: [spec]
+          x-kubernetes-validations:
+            # DNS-1123 label, short enough for "{name}-worker" and "keda-hpa-{name}".
+            - rule: "self.metadata.name.matches('^[a-z0-9]([-a-z0-9]{0,46}[a-z0-9])?$')"
+              message: name must be a DNS-1123 label of at most 48 characters
           properties:
             spec:
               type: object
@@ -46,12 +51,12 @@ spec:
                 goal:
                   type: string
                   minLength: 1
-                  maxLength: 4096
+                  maxLength: 1024
                   description: Prompt template; {i} is the 1-based task index.
                 taskCount:
                   type: integer
                   minimum: 1
-                  maximum: 100000
+                  maximum: 10000
                   description: Absent = tasks are seeded by an external producer.
                 maxTokensPerTask:
                   type: integer
