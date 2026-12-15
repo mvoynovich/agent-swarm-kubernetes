@@ -22,9 +22,8 @@ import time
 from pathlib import Path
 
 import httpx
-from redis import Redis
-
 from producer.seed import ensure_group, seed
+from redis import Redis
 
 from .cluster import apply, ensure_namespace, kjson, kubectl, port_forward, set_gateway_env
 
@@ -56,32 +55,52 @@ def job_manifest(n: int) -> dict:
                     "restartPolicy": "OnFailure",
                     "terminationGracePeriodSeconds": 5,
                     # Workers on the agent nodes; Redis and the gateway own the server.
-                    "affinity": {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {
-                        "nodeSelectorTerms": [{"matchExpressions": [{
-                            "key": "node-role.kubernetes.io/control-plane",
-                            "operator": "DoesNotExist"}]}]}}},
-                    "containers": [{
-                        "name": "worker",
-                        "image": IMAGE,
-                        "imagePullPolicy": "Always",
-                        "env": [
-                            {"name": "REDIS_URL", "value": "redis://redis.swarm-system:6379/0"},
-                            {"name": "GATEWAY_URL", "value": "http://gateway.swarm-system:8000"},
-                            {"name": "SWARM", "value": f"{TEAM}/{SWARM}"},
-                            {"name": "POD_NAME", "valueFrom": {
-                                "fieldRef": {"fieldPath": "metadata.name"}}},
-                        ],
-                        "resources": {"requests": {"cpu": "25m", "memory": "48Mi"},
-                                      "limits": {"memory": "160Mi"}},
-                    }],
+                    "affinity": {
+                        "nodeAffinity": {
+                            "requiredDuringSchedulingIgnoredDuringExecution": {
+                                "nodeSelectorTerms": [
+                                    {
+                                        "matchExpressions": [
+                                            {
+                                                "key": "node-role.kubernetes.io/control-plane",
+                                                "operator": "DoesNotExist",
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "containers": [
+                        {
+                            "name": "worker",
+                            "image": IMAGE,
+                            "imagePullPolicy": "Always",
+                            "env": [
+                                {"name": "REDIS_URL", "value": "redis://redis.swarm-system:6379/0"},
+                                {
+                                    "name": "GATEWAY_URL",
+                                    "value": "http://gateway.swarm-system:8000",
+                                },
+                                {"name": "SWARM", "value": f"{TEAM}/{SWARM}"},
+                                {
+                                    "name": "POD_NAME",
+                                    "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}},
+                                },
+                            ],
+                            "resources": {
+                                "requests": {"cpu": "25m", "memory": "48Mi"},
+                                "limits": {"memory": "160Mi"},
+                            },
+                        }
+                    ],
                 },
             },
         },
     }
 
 
-_TOKENS = re.compile(
-    r'^as_tokens_used_total\{(?P<labels>[^}]*)\} (?P<v>[0-9.e+]+)$', re.M)
+_TOKENS = re.compile(r"^as_tokens_used_total\{(?P<labels>[^}]*)\} (?P<v>[0-9.e+]+)$", re.M)
 
 
 def tokens_used(gw: httpx.Client) -> int:
@@ -93,8 +112,18 @@ def tokens_used(gw: httpx.Client) -> int:
 
 
 def delete_job() -> None:
-    kubectl("-n", TEAM, "delete", "job", SWARM, "--ignore-not-found", "--wait=true",
-            "--cascade=foreground", "--timeout=120s", check=False)
+    kubectl(
+        "-n",
+        TEAM,
+        "delete",
+        "job",
+        SWARM,
+        "--ignore-not-found",
+        "--wait=true",
+        "--cascade=foreground",
+        "--timeout=120s",
+        check=False,
+    )
 
 
 def reset_swarm(r: Redis, gw: httpx.Client) -> None:
@@ -141,17 +170,19 @@ def run_one(mode: str, n: int, rep: int, out_root: Path) -> dict:
             st = job_status()
             grp = r.xinfo_groups(f"as:{TEAM}:{SWARM}:tasks")[0]
             b = gw.get(f"/admin/swarms/{TEAM}/{SWARM}").json()
-            rows.append({
-                "t": round(time.time() - t0, 2),
-                "active": st.get("active", 0),
-                "succeeded": st.get("succeeded", 0),
-                "lag": grp.get("lag"),
-                "pending": grp["pending"],
-                "results": r.hlen(f"as:{TEAM}:{SWARM}:results"),
-                "tokens": tokens_used(gw) - tokens0,
-                "used": b["used"],
-                "reserved": b["reserved"],
-            })
+            rows.append(
+                {
+                    "t": round(time.time() - t0, 2),
+                    "active": st.get("active", 0),
+                    "succeeded": st.get("succeeded", 0),
+                    "lag": grp.get("lag"),
+                    "pending": grp["pending"],
+                    "results": r.hlen(f"as:{TEAM}:{SWARM}:results"),
+                    "tokens": tokens_used(gw) - tokens0,
+                    "used": b["used"],
+                    "reserved": b["reserved"],
+                }
+            )
             if (st.get("succeeded") or 0) >= n or time.time() - t0 > TIMEOUT_S:
                 break
             time.sleep(1)
@@ -160,8 +191,13 @@ def run_one(mode: str, n: int, rep: int, out_root: Path) -> dict:
         budget = gw.get(f"/admin/swarms/{TEAM}/{SWARM}").json()
         delta = tokens_used(gw) - tokens0
         summary = {
-            "experiment": "exp3", "mode": mode, "concurrency": n, "rep": rep,
-            "mock_seed": rep, "limit": LIMIT, "tasks_seeded": TASKS,
+            "experiment": "exp3",
+            "mode": mode,
+            "concurrency": n,
+            "rep": rep,
+            "mock_seed": rep,
+            "limit": LIMIT,
+            "tasks_seeded": TASKS,
             "tokens_delta": delta,
             "overshoot_pct": round((delta - LIMIT) / LIMIT * 100, 3),
             "budget_final": budget,
@@ -173,13 +209,21 @@ def run_one(mode: str, n: int, rep: int, out_root: Path) -> dict:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-        (out / "results.json").write_text(json.dumps({
-            **summary,
-            "results": r.hgetall(f"as:{TEAM}:{SWARM}:results"),
-            "meta": r.hgetall(f"as:{TEAM}:{SWARM}:meta"),
-        }, indent=1))
-        print(f"   overshoot {summary['overshoot_pct']:+.1f}%  tokens {delta}  "
-              f"results {summary['results_stored']}  {elapsed:.0f}s", flush=True)
+        (out / "results.json").write_text(
+            json.dumps(
+                {
+                    **summary,
+                    "results": r.hgetall(f"as:{TEAM}:{SWARM}:results"),
+                    "meta": r.hgetall(f"as:{TEAM}:{SWARM}:meta"),
+                },
+                indent=1,
+            )
+        )
+        print(
+            f"   overshoot {summary['overshoot_pct']:+.1f}%  tokens {delta}  "
+            f"results {summary['results_stored']}  {elapsed:.0f}s",
+            flush=True,
+        )
 
         delete_job()
         reset_swarm(r, gw)

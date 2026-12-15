@@ -13,8 +13,9 @@ SYSTEM_NS = "swarm-system"
 
 
 def kubectl(*args: str, input: str | None = None, check: bool = True) -> str:
-    p = subprocess.run(["kubectl", "--context", CTX, *args], input=input, text=True,
-                       capture_output=True)
+    p = subprocess.run(
+        ["kubectl", "--context", CTX, *args], input=input, text=True, capture_output=True
+    )
     if check and p.returncode != 0:
         raise RuntimeError(f"kubectl {' '.join(args)}: {p.stderr.strip()}")
     return p.stdout
@@ -36,8 +37,10 @@ def ensure_namespace(ns: str) -> None:
 def set_gateway_env(**env: str) -> None:
     """Set gateway env vars; waits for the rollout only if something actually changed."""
     dep = kjson("-n", SYSTEM_NS, "get", "deploy/gateway")
-    cur = {e["name"]: e.get("value") for e in
-           dep["spec"]["template"]["spec"]["containers"][0].get("env", [])}
+    cur = {
+        e["name"]: e.get("value")
+        for e in dep["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    }
     if all(cur.get(k) == v for k, v in env.items()):
         return
     kubectl("-n", SYSTEM_NS, "set", "env", "deploy/gateway", *[f"{k}={v}" for k, v in env.items()])
@@ -54,9 +57,20 @@ def _free_port() -> int:
 def port_forward(service: str, port: int, ns: str = SYSTEM_NS):
     """Yield a local port forwarded to svc/<service>:<port>."""
     local = _free_port()
-    p = subprocess.Popen(["kubectl", "--context", CTX, "-n", ns, "port-forward",
-                          f"svc/{service}", f"{local}:{port}"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen(
+        [
+            "kubectl",
+            "--context",
+            CTX,
+            "-n",
+            ns,
+            "port-forward",
+            f"svc/{service}",
+            f"{local}:{port}",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     try:
         deadline = time.time() + 15
         while True:

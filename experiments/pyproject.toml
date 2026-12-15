@@ -1,7 +1,7 @@
 [project]
 name = "experiments"
 version = "0.1.0"
-description = "Add your description here"
+description = "Experiment harness and plots"
 authors = [
     { name = "Matthew Voynovich", email = "143434817+mvoynovich@users.noreply.github.com" }
 ]
@@ -12,9 +12,6 @@ dependencies = [
     "producer",
     "redis>=5",
 ]
-
-[project.scripts]
-experiments = "experiments:main"
 
 [build-system]
 requires = ["uv_build>=0.12.18,<0.13.0"]
@@ -27,3 +24,10 @@ producer = { path = "../producer", editable = true }
 dev = [
     "ruff>=0.17.7",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

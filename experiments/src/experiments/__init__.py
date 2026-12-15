@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from experiments!")
+"""Experiment harness for the agent-swarm platform."""
