@@ -1,0 +1,42 @@
+[project]
+name = "worker"
+version = "0.1.0"
+description = "Agent worker: Redis Streams consumer that calls the LLM gateway"
+authors = [
+    { name = "Matthew Voynovich", email = "143434817+mvoynovich@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "openai>=3.69.1",
+    "prometheus-client>=0.26.0",
+    "redis>=5",
+]
+
+[project.scripts]
+worker = "worker.main:main"
+
+[build-system]
+requires = ["uv_build>=0.12.18,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "gateway",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "uvicorn>=0.57.0",
+]
+
+[tool.uv.sources]
+gateway = { path = "../gateway", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
