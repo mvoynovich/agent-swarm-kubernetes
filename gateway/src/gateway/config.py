@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     mock_error_rate: float = 0.0
     mock_rate_limit_rps: float = 0.0  # 0 = provider rate limit off
 
+    # Per-team gateway rate limit (Experiment 2 mitigation), checked before budget admission.
+    team_rate_limit_rps: float = 0.0  # 0 = off
+
     # Live provider (one OpenAI-compatible adapter, profiles in providers.py).
     live_provider: str = "openai"  # openai | xai | anthropic
     # Falls back to OPENAI_API_KEY / XAI_API_KEY / ANTHROPIC_API_KEY.

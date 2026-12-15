@@ -24,7 +24,7 @@ from redis.asyncio import Redis
 from .budget import MICRO, Admission, BudgetStore
 from .config import Settings, get_settings
 from .metrics import Metrics
-from .providers import LiveProvider, MockProvider, ProviderError, ProviderTimeout
+from .providers import LiveProvider, MockProvider, ProviderError, ProviderTimeout, _TokenBucket
 
 DEFAULT_MAX_TOKENS = 256
 
@@ -77,6 +77,17 @@ def create_app(
     metrics = Metrics()
     metrics.info.labels(s.budget_mode.value).set(1)
     mock = MockProvider(s)
+    # Per-team buckets live in-process: the gateway runs as a single replica.
+    team_buckets: dict[str, _TokenBucket] = {}
+
+    def team_allowed(team: str) -> bool:
+        if s.team_rate_limit_rps <= 0:
+            return True
+        b = team_buckets.get(team)
+        if b is None:
+            b = team_buckets[team] = _TokenBucket(s.team_rate_limit_rps)
+        return b.take()
+
     live_holder: dict[str, LiveProvider] = {}
 
     def live() -> LiveProvider:
@@ -119,6 +130,13 @@ def create_app(
 
         def count(code: int) -> None:
             metrics.requests.labels(team, swarm, pname, str(code)).inc()
+
+        # Team rate limit before admission, so a rejected call never reserves budget.
+        if not team_allowed(team):
+            count(429)
+            return error(
+                429, "rate_limited", f"team {team} rate limit", headers={"Retry-After": "1"}
+            )
 
         est = provider.estimate_prompt(req.messages)
         adm, ticket = await store.admit(
