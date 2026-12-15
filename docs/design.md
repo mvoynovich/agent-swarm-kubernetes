@@ -12,7 +12,7 @@ All keys share the prefix `as:`. `{team}` is the team's namespace and `{swarm}` 
 | `as:{team}:{swarm}:results` | hash | `task_id` → result JSON | worker (`HSETNX`) |
 | `as:{team}:{swarm}:meta` | hash | `total_tasks`, `seeded_at`, `dup_attempts` | producer, worker |
 | `as:{team}:{swarm}:budget` | hash | `limit`, `reserved`, `used`, `consumed`, `exhausted` (see [Budget enforcement](#budget-enforcement)) | gateway only |
-| `as:team:{team}:rl` | rate-limit bucket | per-team rate limit | gateway only |
+| `as:team:{team}:rl` | rate-limit bucket | per-team rate limit | gateway only. Not used: the bucket is in-process (`TEAM_RATE_LIMIT_RPS`), since the gateway is a single replica. |
 | `as:global:spend` | counter | live-provider spend in micro-USD against the spend cap | gateway only |
 
 - One stream per swarm, with a single consumer group `workers`. Each worker pod is one consumer, named after its pod.
@@ -150,8 +150,17 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
 
 - **Gate:** runs only if Experiments 1 and 3 have their data committed by Tuesday 2026-12-15 at 18:00. Otherwise it moves to Out of scope.
 - **Configurations:** no limits vs. quotas plus gateway rate limits. 3 runs each.
+- **Setup:**
+  - **Shared provider:** the mock provider is rate-limited to 6 calls/s (`MOCK_RATE_LIMIT_RPS`), shared by all teams. That is the contended resource.
+  - **Team A (noisy):** 20 fixed workers on a 3,000-task backlog, demanding about 10 calls/s.
+  - **Team B:** 2 workers and 100 tasks arriving at 0.8/s. Its stream starts after team A has reached steady state.
+  - **"Limits" arm:**
+    - a ResourceQuota on `team-a` with `pods: 8`;
+    - the gateway's per-team limit of 3 calls/s (`TEAM_RATE_LIMIT_RPS`), checked before budget admission, so a refused call reserves nothing. Workers back off on its 429.
+  - Harness: `experiments/src/experiments/exp2.py`.
 - **Measures:** team B's p95 task latency and throughput.
-- **Figure:** one bar chart.
+- **Figure:** one bar chart in two panels (p95 latency, throughput with the arrival rate marked), since the two measures have different units.
+- **Reading the results:** team B's arrivals span about 124 s, so its throughput is capped near the arrival rate and mostly reflects the drain tail. Read it together with p95. The "limits" arm doesn't separate the two mechanisms. With `pods: 8`, team A still demands about 4 calls/s, so the **gateway's 3 calls/s team limit is the one that binds**. The quota alone would leave team A at about 4 of the provider's 6 calls/s. That ablation is out of scope.
 
 ### Experiment 4: node-failure demo
 
