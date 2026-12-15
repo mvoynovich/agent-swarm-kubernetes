@@ -81,5 +81,37 @@ def test_bad_bursts(spec):
 def test_cli(r, capsys):
     assert main(["--redis-url", URL, "--swarm", "team-a/s1", "--count", "4"]) == 0
     assert "seeded 4" in capsys.readouterr().out
-    assert main(["--redis-url", URL, "--swarm", "team-a/s1", "--count", "4"]) == 1
+    assert main(["--redis-url", URL, "--swarm", "team-a/s1", "--count", "4"]) == 3
     assert r.xlen(STREAM) == 4
+
+
+def test_seed_resumes_partial_seeding(r):
+    # An earlier seeding claimed total_tasks=10 and died after 4 XADDs.
+    from producer.seed import add_tasks, claim_seeding, ensure_group
+
+    ensure_group(r, STREAM)
+    claim_seeding(r, META, 10)
+    add_tasks(r, STREAM, "g {i}", 1, 4, 64)
+    assert seed(r, "team-a", "s1", "g {i}", 10, max_tokens=64)
+    ids = [f["task_id"] for _, f in r.xrange(STREAM)]
+    assert ids == [f"t-{i:06d}" for i in range(1, 11)]
+    assert not seed(r, "team-a", "s1", "g {i}", 10)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--swarm", "team-a/s1", "--count", "0"],
+        ["--swarm", "team-a/s1", "--count", "-3"],
+        ["--swarm", "team-a/s1", "--count", "5", "--rate", "0"],
+        ["--swarm", "team-a/s1", "--bursts", "0:5", "--rate", "2"],
+        ["--swarm", "team-a/s1", "--count", "5", "--max-tokens", "0"],
+        ["--swarm", "team-a", "--count", "5"],
+        ["--swarm", "Team/s1", "--count", "5"],
+        ["--swarm", "a/b:c", "--count", "5"],
+    ],
+)
+def test_cli_rejects_bad_args(args):
+    with pytest.raises(SystemExit) as e:
+        main(["--redis-url", URL, *args])
+    assert e.value.code == 2
