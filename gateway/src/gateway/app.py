@@ -45,7 +45,7 @@ def parse_swarm(x_swarm: str | None) -> tuple[str, str] | None:
     if not x_swarm or x_swarm.count("/") != 1:
         return None
     team, swarm = x_swarm.split("/")
-    return (team, swarm) if _NAME.match(team) and _NAME.match(swarm) else None
+    return (team, swarm) if _NAME.fullmatch(team) and _NAME.fullmatch(swarm) else None
 
 
 class ChatRequest(BaseModel, extra="allow"):

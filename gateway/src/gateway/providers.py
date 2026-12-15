@@ -273,6 +273,8 @@ def _error_from(r: httpx.Response) -> ProviderError:
     ra = r.headers.get("retry-after")
     try:
         retry_after = float(ra) if ra else None
+        if retry_after is not None and not math.isfinite(retry_after):
+            retry_after = None
     except ValueError:
         retry_after = None
     spend = r.status_code == 402 or bool(codes & _SPEND_CODES)
