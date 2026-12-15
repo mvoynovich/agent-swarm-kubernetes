@@ -73,7 +73,10 @@ def create(spec, name, namespace, body, patch, **_):
     team, swarm = namespace, name
     # 1. Budget (the gateway is the only writer of budget keys). Only PUT when absent: a PUT
     # replaces the budget, and kopf retries this handler after any later failure.
-    if gateway().get(f"/admin/swarms/{team}/{swarm}").status_code == 404:
+    st = gateway().get(f"/admin/swarms/{team}/{swarm}").status_code
+    if st not in (200, 404):
+        raise kopf.TemporaryError(f"gateway: {st}", delay=5)
+    if st == 404:
         r = gateway().put(
             f"/admin/swarms/{team}/{swarm}",
             json={"token_limit": spec["tokenBudget"], "llm": spec.get("llm", "mock")},
