@@ -1,6 +1,6 @@
 [
  {
-  "t": 0.0
+  "t": 0.1
  },
  {
   "t": 2.1,
@@ -22,100 +22,73 @@
   "t": 6.3,
   "agents": 1,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 2,
   "tasksTotal": 20,
-  "tokensUsed": 625
+  "tokensUsed": 601
  },
  {
   "t": 8.4,
   "agents": 1,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 2,
   "tasksTotal": 20,
-  "tokensUsed": 625
+  "tokensUsed": 601
  },
  {
   "t": 10.4,
   "agents": 1,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 5,
   "tasksTotal": 20,
-  "tokensUsed": 1543
+  "tokensUsed": 1548
  },
  {
   "t": 12.5,
   "agents": 1,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 5,
   "tasksTotal": 20,
-  "tokensUsed": 1543
+  "tokensUsed": 1548
  },
  {
   "t": 14.6,
   "agents": 1,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 5,
   "tasksTotal": 20,
-  "tokensUsed": 1543
+  "tokensUsed": 1548
  },
  {
-  "t": 16.7,
-  "agents": 1,
+  "t": 16.6,
+  "agents": 4,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
-  "tasksDone": 8,
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 10,
   "tasksTotal": 20,
-  "tokensUsed": 2484
+  "tokensUsed": 3083
  },
  {
   "t": 18.7,
-  "agents": 1,
+  "agents": 4,
   "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
-  "tasksDone": 8,
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 10,
   "tasksTotal": 20,
-  "tokensUsed": 2484
+  "tokensUsed": 3083
  },
  {
   "t": 20.8,
-  "agents": 4,
-  "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
-  "tasksDone": 18,
-  "tasksTotal": 20,
-  "tokensUsed": 5603
- },
- {
-  "t": 22.9,
-  "agents": 4,
-  "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
-  "tasksDone": 18,
-  "tasksTotal": 20,
-  "tokensUsed": 5603
- },
- {
-  "t": 25.0,
-  "agents": 4,
-  "phase": "Running",
-  "startedAt": "2026-12-15T16:41:58Z",
-  "tasksDone": 18,
-  "tasksTotal": 20,
-  "tokensUsed": 5603
- },
- {
-  "t": 27.0,
   "agents": 0,
-  "finishedAt": "2026-12-15T16:42:18Z",
+  "finishedAt": "2026-12-15T18:32:12Z",
   "phase": "Succeeded",
-  "startedAt": "2026-12-15T16:41:58Z",
+  "startedAt": "2026-12-15T18:31:57Z",
   "tasksDone": 20,
   "tasksTotal": 20,
-  "tokensUsed": 6226
+  "tokensUsed": 6231
  }
 ]

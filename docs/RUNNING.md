@@ -131,14 +131,14 @@ kubectl -n swarm-system set env deploy/gateway LIVE_PROVIDER- SPEND_CAP_USD-   #
 
 ## 5. Experiments (mock LLM)
 
-See `experiments/run.py --help`. Results go to `experiments/results/<exp>/<config>/rep<N>/`, and `uv run plot.py` redraws every figure. Approximate times on a laptop:
+See `experiments/run.py --help`. Results go to `experiments/results/<exp>/<config>/rep<N>/`, and `uv run plot.py` redraws every figure. Measured times on a laptop (2026-12-15):
 
 | Command | What | Time |
 |---|---|---|
-| `uv run run.py exp3 --reps 3` | budget modes × {1, 8, 32} agents | ~25 min |
-| `uv run run.py exp2 --reps 3` | noisy neighbor, none vs limits | ~35 min |
-| `uv run run.py exp4 --reps 1` | stop a k3d agent node mid-run + baseline | ~10 min |
-| `uv run run.py exp1 --reps 3` | CPU HPA vs KEDA under bursts | ~70 min |
+| `uv run run.py exp3 --reps 3` | budget modes × {1, 8, 32} agents | ~27 min |
+| `uv run run.py exp2 --reps 3` | noisy neighbor, none vs limits | ~20 min |
+| `uv run run.py exp4 --reps 1` | stop a k3d agent node mid-run + baseline | ~6 min |
+| `uv run run.py exp1 --reps 3` | CPU HPA vs KEDA under bursts | ~55 min |
 
 Rules for running experiments:
 

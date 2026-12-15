@@ -198,31 +198,33 @@ A single demo, not a sweep.
 
 ### Live-LLM validation (#35)
 
-This checks whether the mock behaves like a real model. The model is xAI `grok-4.20-0309-non-reasoning`, run on 2026-12-15 (`uv run run.py live`; the steps are in `docs/RUNNING.md`). Two guards were in place:
+This checks whether the mock behaves like a real model. The model is xAI `grok-4.20-0309-non-reasoning`, run on 2026-12-15 with `uv run run.py live` (steps in `docs/RUNNING.md`). Nothing else was running on the cluster, and two guards were in place:
 
 - the gateway's platform cap, lowered to `SPEND_CAP_USD=1`;
 - a provider-side limit.
 
-**Part a.** The same 40 synthetic support-ticket prompts went through the gateway twice, at concurrency 4 with `max_tokens` 256. One pass used a mock budget, the other a live budget. Every call succeeded.
+**Part a.** The same 40 synthetic support-ticket prompts went through the gateway twice, at concurrency 4 with `max_tokens` 256. One pass used a mock budget, the other a live budget. Every call succeeded. The mock is log-normal with median 2.0 s and σ 0.5, so its configured p95 is 4.55 s.
 
-| | Latency p50 | Latency p95 | Completion tokens, median | Prompt tokens, median | Hit `max_tokens` |
-|---|---|---|---|---|---|
-| mock | 2.29 s | 8.80 s | 188 | 200 (fixed) | 7 / 40 |
-| grok-4.20 | 1.80 s | 2.20 s | 115 | 230 | 0 / 40 |
+| | Latency p50 | Latency p95 | Fitted latency σ | Completion tokens, mean | Prompt tokens, median | Hit `max_tokens` |
+|---|---|---|---|---|---|---|
+| mock | 2.15 s | 5.63 s | 0.54 | 163 | 200 (fixed) | 6 / 40 |
+| grok-4.20 | 1.68 s | 2.25 s | 0.19 | 116 | 230 | 0 / 40 |
 
-**Part b.** An `llm: live` AgentSwarm with 20 tasks and 4 agents ran through the operator and KEDA. It reached **Succeeded** with 20/20 tasks and 6,226 tokens in 33 s. KEDA scaled it to 4 agents. Total live spend for the validation was **$0.025**.
+**Part b.** An `llm: live` AgentSwarm with 20 tasks and 4 agents ran through the operator and KEDA. It reached **Succeeded** with 20/20 tasks and 6,231 tokens in 21 s. KEDA scaled it to 4 agents. The run cost $0.008 (part a cost $0.018).
 
 **Reading the results:**
 
-- **Latency:** the mock's median is close to the real one, but its latency tail is far heavier. A log-normal with sigma 0.5 gives p95 ≈ 2.3× the median; the real model gave 1.2×.
-- **Tokens:** the mock produces about 60% more completion tokens, and it sometimes truncates at `max_tokens`, which the real model never did on these prompts.
+- **Latency:** the mock matches its own configuration (fitted σ 0.54 against 0.5). Its median is close to the real model's, but its tail is much wider: p95/p50 is 2.6× for the mock and 1.3× for grok.
+- **Tokens:** the mock produces about 40% more completion tokens per call (mean 163 vs 116), and it sometimes truncates at `max_tokens`. The real model never did on these prompts.
 
 So the mock is pessimistic in both respects:
 
 - **Exp 3:** more tokens per call and longer calls put more tokens in flight. Post-call overshoot is therefore, if anything, overstated relative to this model. The reservation guarantee does not depend on the distribution.
 - **Exp 1:** KEDA's advantage does not depend on the latency tail, because CPU stays low either way.
 
-We did not recalibrate the mock. Doing so would have changed every committed result for a 40-call sample from one provider. A log-normal fit to the live calls gives latency median 1.8 s with sigma 0.15, and completion median 115 with sigma 0.16. The mock's configured values are median 2.0 s with sigma 0.5, and median 150 with sigma 0.5. In this sample of 40 it drew a median of 188, so recalibrating would mean setting `MOCK_LATENCY_SIGMA=0.15`, `MOCK_COMPLETION_MEDIAN=115` and `MOCK_COMPLETION_SIGMA=0.16`.
+We did not recalibrate the mock. Doing so would have changed every committed result for a 40-call sample from one provider. A log-normal fit to the live calls gives latency median 1.6 s with σ 0.19, and completion median 114 with σ 0.19. So recalibrating would mean setting `MOCK_LATENCY_MEDIAN_S=1.6`, `MOCK_LATENCY_SIGMA=0.19`, `MOCK_COMPLETION_MEDIAN=114` and `MOCK_COMPLETION_SIGMA=0.19`.
+
+An earlier pass of part a ran while the Exp 3 reruns were using the cluster. That pass had a mock p95 of 8.8 s, roughly twice the configured value, because of contention. It was discarded and the whole validation was rerun.
 
 - **Figure:** `live_validation.png`, the latency and completion-token CDFs for mock and live.
 
