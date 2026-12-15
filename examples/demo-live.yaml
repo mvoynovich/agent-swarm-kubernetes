@@ -1,0 +1,14 @@
+# Demo: a small swarm on the real model (needs the live-llm secret; see docs/RUNNING.md).
+# 10 tasks cost well under $0.01 on grok-4.20.
+apiVersion: swarms.csci6962.dev/v1
+kind: AgentSwarm
+metadata:
+  name: live-demo
+  namespace: team-a
+spec:
+  goal: "Support ticket #{i}: the data export drops the last row of the CSV. Summarize the likely root cause and the next step in two sentences."
+  taskCount: 10
+  maxTokensPerTask: 256
+  maxAgents: 3
+  tokenBudget: 50000
+  llm: live

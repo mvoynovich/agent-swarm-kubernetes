@@ -6,6 +6,8 @@ Examples:
   uv run run.py exp1 keda --rep 0              one Experiment 1 run (arms: cpu, keda)
   uv run run.py exp2 --reps 3                  noisy neighbor: none vs limits
   uv run run.py exp4 --reps 1                  node-failure demo + no-failure baseline
+  uv run run.py live [a|b|ab]                  live-LLM validation (needs the live-llm secret;
+                                               part b needs operator/run.sh running)
 Output: experiments/results/<exp>/<config>/rep<N>/{samples.csv,results.json}
 """
 
@@ -13,19 +15,23 @@ import argparse
 import sys
 from pathlib import Path
 
-from experiments import exp1, exp2, exp3, exp4
+from experiments import exp1, exp2, exp3, exp4, live
 
 OUT = Path(__file__).parent / "results"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("exp", choices=["exp1", "exp2", "exp3", "exp4"])
+    ap.add_argument("exp", choices=["exp1", "exp2", "exp3", "exp4", "live"])
     ap.add_argument("config", nargs="?", help="e.g. post-call-32; omit for the whole grid")
     ap.add_argument("--rep", type=int, help="run only this repetition")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--skip-done", action="store_true", help="skip runs with a results.json")
     a = ap.parse_args()
+
+    if a.exp == "live":
+        live.run(OUT, a.config or "ab")
+        return 0
 
     reps = [a.rep] if a.rep is not None else list(range(a.reps))
     if a.exp in ("exp1", "exp2", "exp4"):

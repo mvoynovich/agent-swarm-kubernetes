@@ -1,0 +1,58 @@
+{
+ "part_a": {
+  "n": 40,
+  "concurrency": 4,
+  "max_tokens": 256,
+  "live_provider": "grok-4.20-0309-non-reasoning",
+  "spend_before_usd": 0.025393,
+  "spend_after_usd": 0.043162,
+  "spend_this_run_usd": 0.017769,
+  "cap_usd": 1.0,
+  "mock": {
+   "calls": 40,
+   "ok": 40,
+   "errors": 0,
+   "latency_p50_s": 2.149,
+   "latency_p95_s": 5.634,
+   "completion_tokens_median": 156.0,
+   "completion_tokens_mean": 163.1,
+   "prompt_tokens_median": 200.0,
+   "truncated_at_max_tokens": 6
+  },
+  "live": {
+   "calls": 40,
+   "ok": 40,
+   "errors": 0,
+   "latency_p50_s": 1.684,
+   "latency_p95_s": 2.254,
+   "completion_tokens_median": 114.0,
+   "completion_tokens_mean": 116.0,
+   "prompt_tokens_median": 230.0,
+   "truncated_at_max_tokens": 0
+  },
+  "started": "2026-12-15T18:31:08+00:00",
+  "images": {
+   "gateway": "swarm-registry:5000/as-gateway@sha256:1ef7dc028cd7e61013bd19e1825c557568d5ad2570297480f369bc704a102262",
+   "worker": "sha256:e1d6c2f515dec79fb41be97c22763ed32db867098195dfe9e0d86f2dfbe2f462"
+  }
+ },
+ "part_b": {
+  "tasks": 20,
+  "max_agents": 4,
+  "phase": "Succeeded",
+  "tasks_done": 20,
+  "tokens_used": 6231,
+  "wall_s": 20.8,
+  "spend_this_run_usd": 0.007553,
+  "peak_agents": 4,
+  "started": "2026-12-15T18:31:08+00:00",
+  "images": {
+   "gateway": "swarm-registry:5000/as-gateway@sha256:1ef7dc028cd7e61013bd19e1825c557568d5ad2570297480f369bc704a102262",
+   "worker": "sha256:e1d6c2f515dec79fb41be97c22763ed32db867098195dfe9e0d86f2dfbe2f462"
+  }
+ },
+ "spend_total_usd": {
+  "spend_usd": 0.050715,
+  "cap_usd": 1.0
+ }
+}

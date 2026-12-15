@@ -1,0 +1,94 @@
+[
+ {
+  "t": 0.1
+ },
+ {
+  "t": 2.1,
+  "agents": 0,
+  "phase": "Pending",
+  "tasksDone": 0,
+  "tasksTotal": 0,
+  "tokensUsed": 0
+ },
+ {
+  "t": 4.2,
+  "agents": 0,
+  "phase": "Pending",
+  "tasksDone": 0,
+  "tasksTotal": 0,
+  "tokensUsed": 0
+ },
+ {
+  "t": 6.3,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 2,
+  "tasksTotal": 20,
+  "tokensUsed": 601
+ },
+ {
+  "t": 8.4,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 2,
+  "tasksTotal": 20,
+  "tokensUsed": 601
+ },
+ {
+  "t": 10.4,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1548
+ },
+ {
+  "t": 12.5,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1548
+ },
+ {
+  "t": 14.6,
+  "agents": 1,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 5,
+  "tasksTotal": 20,
+  "tokensUsed": 1548
+ },
+ {
+  "t": 16.6,
+  "agents": 4,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 10,
+  "tasksTotal": 20,
+  "tokensUsed": 3083
+ },
+ {
+  "t": 18.7,
+  "agents": 4,
+  "phase": "Running",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 10,
+  "tasksTotal": 20,
+  "tokensUsed": 3083
+ },
+ {
+  "t": 20.8,
+  "agents": 0,
+  "finishedAt": "2026-12-15T18:32:12Z",
+  "phase": "Succeeded",
+  "startedAt": "2026-12-15T18:31:57Z",
+  "tasksDone": 20,
+  "tasksTotal": 20,
+  "tokensUsed": 6231
+ }
+]

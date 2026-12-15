@@ -148,17 +148,20 @@ docker compose down -v
 
 ### Tests
 
-Each component (`gateway/`, `worker/`, `producer/`) is a uv project. The tests need a Redis 7 on port 6390:
+Each component (`gateway/`, `worker/`, `producer/`, `operator/`) is a uv project. The tests need a Redis 7 on port 6390:
 
 ```bash
 docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
-(cd gateway && uv run pytest -q) && (cd worker && uv run pytest -q) && (cd producer && uv run pytest -q)
+(cd gateway && uv run pytest -q) && (cd worker && uv run pytest -q) && (cd producer && uv run pytest -q) && (cd operator && uv run pytest -q)
 ```
 
-### Cluster (planned)
+### Cluster, live LLM and experiments
+
+[`docs/RUNNING.md`](docs/RUNNING.md) is the full guide. It covers creating the k3d cluster and KEDA, running a swarm through the operator, adding a live-LLM API key safely and running the experiments. [`docs/DEMO.md`](docs/DEMO.md) is the recorded demo script.
 
 ```bash
-kubectl apply -f deploy/crds/
-kubectl apply -f examples/research-a.yaml
+deploy/up.sh && kubectl apply -f deploy/crd.yaml
+operator/run.sh                                  # in its own terminal; it logs there
+kubectl apply -f examples/research-a.yaml        # in another
 kubectl get agentswarms -A -w
 ```
