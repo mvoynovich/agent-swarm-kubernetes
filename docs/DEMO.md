@@ -83,9 +83,10 @@ kubectl -n team-a delete agentswarm tight-budget
 kubectl get ns team-a team-b -L swarms.csci6962.dev/tenant,pod-security.kubernetes.io/enforce
 kubectl -n swarm-system get networkpolicy platform-ingress
 # A pod outside a tenant namespace cannot reach Redis:
-kubectl run probe -n default --restart=Never --image=redis:7.4-alpine -- \
+kubectl run probe -n default --restart=Never --image=redis:7.4.12-alpine -- \
   timeout 5 redis-cli -h redis.swarm-system ping
-sleep 8; kubectl logs -n default probe; kubectl delete pod -n default probe
+kubectl wait -n default pod/probe --for=jsonpath='{.status.phase}'=Failed --timeout=60s
+kubectl logs -n default probe; kubectl delete pod -n default probe
 ```
 
 **See:** `Could not connect to Redis at redis.swarm-system:6379: Connection refused`. Meanwhile, the workers in `team-a` reached Redis fine in scenes 2 and 3.

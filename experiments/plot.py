@@ -169,8 +169,9 @@ def _ms(xs: list[float]) -> str:
     xs = [x for x in xs if x is not None]
     if not xs:
         return "n/a"
-    sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
-    return f"{statistics.mean(xs):.1f} ± {sd:.1f}"
+    if len(xs) == 1:
+        return f"{xs[0]:.1f} (n=1)"
+    return f"{statistics.mean(xs):.1f} ± {statistics.stdev(xs):.1f}"
 
 
 def exp1() -> None:
@@ -203,6 +204,7 @@ def exp1() -> None:
         "reaction = mean over the reps that scaled (n/a = none); "
         "idle = replicas while lag + pending = 0"
     )
+    print("cpu reaction, where present, is a startup CPU spike, not a response to the queue")
 
     fig, (top, bot) = plt.subplots(
         2,

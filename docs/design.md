@@ -95,8 +95,8 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
   | Exp 3, reservation at 32 agents | −15.0 % | −14.4 % |
   | Exp 4, lost / duplicate / reclaimed, drain time | 0 / 0 / 3, 203 s | 0 / 0 / 3, 204 s |
 
-  Most Exp 3 runs are identical because the mock is seeded per rep. The policy controller's admission delay did not measurably slow KEDA's reaction.
-- **Known limit:** the recorded worker digest is the registry tag's digest when the run is written, not what each pod pulled.
+  Most Exp 3 runs are identical because the mock is seeded per rep. Hardening did not change KEDA's reaction time (the scaling decision) or task latency. `reaction_s` stops at the scaling decision, so it cannot see the policy controller's admission delay for a new pod; latency, which would include that delay, is unchanged.
+- **Known limit:** the recorded worker digest is the registry tag's digest when the run is written, not what each pod pulled. Runs after 2026-12-15 record it as `swarm-registry:5000/as-worker@sha256:…`; the committed reruns predate that and hold a bare `sha256:…`.
 - **Still deferred:** admin API authentication (above), a Redis password, RBAC on who may create AgentSwarms, and running the operator in-cluster under a minimal ServiceAccount.
 
 ### Errors
