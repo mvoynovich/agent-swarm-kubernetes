@@ -4,6 +4,7 @@ Figures go to experiments/figures/. Each figure also prints its numbers as a tab
 values in the report come from the same code as the plot.
 """
 
+import csv
 import json
 import statistics
 from collections import defaultdict
@@ -91,7 +92,7 @@ def exp3() -> None:
     ax.set_xticks([1, 8, 32], labels=["1", "8", "32"])
     ax.minorticks_off()
     ax.set_xlabel("Concurrent agents", color=TEXT2)
-    ax.set_ylabel("Spend relative to budget (%)", color=TEXT2)
+    ax.set_ylabel("Tokens spent past budget (%)", color=TEXT2)
     ax.yaxis.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
@@ -100,17 +101,6 @@ def exp3() -> None:
         ax.spines[s].set_color(GRID)
     ax.tick_params(colors=TEXT2, labelsize=9)
     ax.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="upper left")
-    same = all(by.get(("post-call", n)) == by.get(("self-report", n)) for n in (1, 8, 32))
-    if same and ("post-call", 32) in by:
-        ax.annotate(
-            "post-call and self-report overlap exactly\n(same seeded calls; reports "
-            "arrive within ms)",
-            xy=(32, statistics.mean(by[("post-call", 32)])),
-            xytext=(1.15, 28),
-            color=TEXT2,
-            fontsize=8,
-            arrowprops={"arrowstyle": "-", "color": TEXT2, "lw": 0.8},
-        )
     ax.set_title(
         "Budget overshoot by enforcement mode (mean ± sd, 3 runs)",
         color=TEXT,
@@ -123,5 +113,193 @@ def exp3() -> None:
     print(f"wrote {FIGURES / 'exp3_overshoot.png'}")
 
 
+ARM_COLOR = {"cpu": "#f47230", "keda": "#257de0"}  # same slots as the Exp 3 figure
+ARM_LABEL = {"cpu": "CPU HPA", "keda": "KEDA (lag + pending)"}
+
+
+def _samples(path: Path) -> list[dict]:
+    with open(path) as f:
+        return [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
+
+
+def _pct(xs: list[float], q: float) -> float:
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+
+def exp1_metrics(run_dir: Path) -> dict:
+    d = json.loads((run_dir / "results.json").read_text())
+    rows = _samples(run_dir / "samples.csv")
+    base = rows[0]["replicas"]
+    reaction = next((r["t"] for r in rows if r["replicas"] > base), None)
+    idle = 0.0
+    for a, b in zip(rows, rows[1:], strict=False):
+        if a["lag"] + a["pending"] == 0:
+            idle += a["replicas"] * (b["t"] - a["t"])
+    lat = d["latencies_s"]
+    return {
+        "p50": _pct(lat, 0.5),
+        "p95": _pct(lat, 0.95),
+        "reaction_s": reaction,
+        "idle_pod_min": idle / 60,
+        "results": d["results_stored"],
+        "rows": rows,
+        "bursts": d["bursts"],
+    }
+
+
+def _ms(xs: list[float]) -> str:
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return "n/a"
+    sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
+    return f"{statistics.mean(xs):.1f} ± {sd:.1f}"
+
+
+def exp1() -> None:
+    runs = {
+        arm: [
+            exp1_metrics(p)
+            for p in sorted((RESULTS / "exp1" / arm).glob("rep*"))
+            if (p / "results.json").exists()
+        ]
+        for arm in ARM_COLOR
+    }
+    if not any(runs.values()):
+        print("exp1: no results yet")
+        return
+    print("\nExperiment 1: autoscaling (mean ± sd over reps)")
+    print(
+        f"{'arm':10} {'reps':>4} {'p50 s':>12} {'p95 s':>12} {'reaction s':>12} "
+        f"{'idle pod-min':>13}"
+    )
+    for arm, rs in runs.items():
+        if rs:
+            print(
+                f"{arm:10} {len(rs):>4} {_ms([r['p50'] for r in rs]):>12} "
+                f"{_ms([r['p95'] for r in rs]):>12} {_ms([r['reaction_s'] for r in rs]):>12} "
+                f"{_ms([r['idle_pod_min'] for r in rs]):>13}"
+            )
+
+    fig, (top, bot) = plt.subplots(
+        2,
+        1,
+        figsize=(7.2, 5.2),
+        dpi=200,
+        sharex=True,
+        gridspec_kw={"height_ratios": [1, 1], "hspace": 0.12},
+    )
+    fig.patch.set_facecolor(SURFACE)
+    for arm, rs in runs.items():
+        if not rs:
+            continue
+        rows = rs[0]["rows"]  # representative run: rep0
+        t = [r["t"] for r in rows]
+        top.plot(
+            t,
+            [r["lag"] + r["pending"] for r in rows],
+            color=ARM_COLOR[arm],
+            lw=2,
+            label=ARM_LABEL[arm],
+        )
+        bot.step(
+            t,
+            [r["replicas"] for r in rows],
+            where="post",
+            color=ARM_COLOR[arm],
+            lw=2,
+            label=ARM_LABEL[arm],
+        )
+    bursts = next(rs for rs in runs.values() if rs)[0]["bursts"]
+    for ax in (top, bot):
+        ax.set_facecolor(SURFACE)
+        for at, _ in bursts:
+            ax.axvline(at, color=TEXT2, lw=0.8, ls=(0, (2, 2)), zorder=0)
+        ax.yaxis.grid(True, color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        for s in ("left", "bottom"):
+            ax.spines[s].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=9)
+    top.set_ylabel("Queue depth\n(waiting + in flight)", color=TEXT2, fontsize=9)
+    bot.set_ylabel("Agents (replicas)", color=TEXT2, fontsize=9)
+    bot.set_xlabel("Seconds since first burst (dashed: bursts of 120 tasks)", color=TEXT2)
+    top.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="upper right")
+    top.set_title(
+        "Autoscaling on a bursty queue: CPU HPA vs KEDA (rep 0)",
+        color=TEXT,
+        fontsize=10,
+        loc="left",
+    )
+    fig.tight_layout()
+    FIGURES.mkdir(exist_ok=True)
+    fig.savefig(FIGURES / "exp1_autoscaling.png")
+    print(f"wrote {FIGURES / 'exp1_autoscaling.png'}")
+
+
+def exp4() -> None:
+    runs = {}
+    for cfg in ("failure", "baseline"):
+        f = RESULTS / "exp4" / cfg / "rep0"
+        if (f / "results.json").exists():
+            runs[cfg] = (json.loads((f / "results.json").read_text()), _samples(f / "samples.csv"))
+    if not runs:
+        print("exp4: no results yet")
+        return
+    print("\nExperiment 4: node-failure demo")
+    for cfg, (d, _) in runs.items():
+        print(
+            f"{cfg:9} lost {d['lost']}  dup_attempts {d['dup_attempts']}  reclaimed "
+            f"{d['reclaimed_tasks']}  drained in {d['time_to_drain_s']}s  events {d['events']}"
+        )
+
+    fig, ax = plt.subplots(figsize=(6.4, 3.8), dpi=200)
+    fig.patch.set_facecolor(SURFACE)
+    ax.set_facecolor(SURFACE)
+    colors = {"failure": "#257de0", "baseline": "#f47230"}
+    labels = {"failure": "agent-1 stopped", "baseline": "no failure"}
+    for cfg, (_d, rows) in runs.items():
+        ax.plot(
+            [r["t"] for r in rows],
+            [r["results"] for r in rows],
+            color=colors[cfg],
+            lw=2,
+            label=labels[cfg],
+        )
+    if "failure" in runs:
+        ev = runs["failure"][0]["events"]
+        for key, text in (("stop", "node stopped"), ("start", "node started")):
+            if key in ev:
+                ax.axvline(ev[key], color=TEXT2, lw=0.8, ls=(0, (2, 2)))
+                ax.text(
+                    ev[key],
+                    1.01,
+                    text,
+                    color=TEXT2,
+                    fontsize=8,
+                    ha="center",
+                    transform=ax.get_xaxis_transform(),
+                )
+    ax.yaxis.grid(True, color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    for s_ in ("top", "right"):
+        ax.spines[s_].set_visible(False)
+    for s_ in ("left", "bottom"):
+        ax.spines[s_].set_color(GRID)
+    ax.tick_params(colors=TEXT2, labelsize=9)
+    ax.set_xlabel("Seconds since seeding", color=TEXT2)
+    ax.set_ylabel("Results stored", color=TEXT2)
+    ax.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="lower right")
+    fig.tight_layout()
+    FIGURES.mkdir(exist_ok=True)
+    fig.savefig(FIGURES / "exp4_node_failure.png")
+    print(f"wrote {FIGURES / 'exp4_node_failure.png'}")
+
+
 if __name__ == "__main__":
-    exp3()
+    import sys
+
+    which = sys.argv[1:] or ["exp1", "exp3", "exp4"]
+    for name in which:
+        {"exp1": exp1, "exp3": exp3, "exp4": exp4}[name]()
