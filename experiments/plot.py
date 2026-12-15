@@ -91,7 +91,7 @@ def exp3() -> None:
     ax.set_xticks([1, 8, 32], labels=["1", "8", "32"])
     ax.minorticks_off()
     ax.set_xlabel("Concurrent agents", color=TEXT2)
-    ax.set_ylabel("Tokens spent past budget (%)", color=TEXT2)
+    ax.set_ylabel("Spend relative to budget (%)", color=TEXT2)
     ax.yaxis.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
