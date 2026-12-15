@@ -125,6 +125,7 @@ Part a sends the same 40 prompts through the gateway, once to the mock and once 
 ```bash
 kubectl -n swarm-system delete secret live-llm
 kubectl -n swarm-system set env deploy/gateway LIVE_PROVIDER- SPEND_CAP_USD-   # back to core.yaml
+kubectl -n swarm-system rollout restart deploy/gateway   # drop the key from memory even if set env changed nothing
 ```
 
 `deploy/up.sh` would not remove these env vars: `kubectl apply` keeps fields it never set. When you're done with live runs, also revoke or rotate the key in the provider's console.

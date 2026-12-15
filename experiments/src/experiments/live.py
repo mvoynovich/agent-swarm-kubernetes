@@ -122,8 +122,8 @@ def _spend(port: int) -> dict:
 
 
 def guard() -> dict:
-    """Lower the platform cap and refuse to start if live spend is already at it. Runs before
-    every part that makes live calls."""
+    """Lower the platform cap and refuse to start if live spend is already at it. Runs once,
+    before the parts run; the gateway itself enforces the cap on every call."""
     set_gateway_env(SPEND_CAP_USD=SPEND_CAP_USD)
     with port_forward("gateway", 8000) as port:
         before = _spend(port)
