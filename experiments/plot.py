@@ -92,7 +92,7 @@ def exp3() -> None:
     ax.set_xticks([1, 8, 32], labels=["1", "8", "32"])
     ax.minorticks_off()
     ax.set_xlabel("Concurrent agents", color=TEXT2)
-    ax.set_ylabel("Tokens spent past budget (%)", color=TEXT2)
+    ax.set_ylabel("Spend relative to budget (%)", color=TEXT2)
     ax.yaxis.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
@@ -101,6 +101,17 @@ def exp3() -> None:
         ax.spines[s].set_color(GRID)
     ax.tick_params(colors=TEXT2, labelsize=9)
     ax.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="upper left")
+    same = all(by.get(("post-call", n)) == by.get(("self-report", n)) for n in (1, 8, 32))
+    if same and ("post-call", 32) in by:
+        ax.annotate(
+            "post-call and self-report overlap exactly\n(same seeded calls; reports "
+            "arrive within ms)",
+            xy=(32, statistics.mean(by[("post-call", 32)])),
+            xytext=(1.15, 28),
+            color=TEXT2,
+            fontsize=8,
+            arrowprops={"arrowstyle": "-", "color": TEXT2, "lw": 0.8},
+        )
     ax.set_title(
         "Budget overshoot by enforcement mode (mean ± sd, 3 runs)",
         color=TEXT,
