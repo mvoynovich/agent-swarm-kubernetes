@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import os
 import random
@@ -57,12 +58,13 @@ def prompt_chars(messages: list[dict]) -> int:
 class _TokenBucket:
     def __init__(self, rate: float):
         self.rate = rate
-        self.tokens = rate
+        self.capacity = max(1.0, rate)  # a rate below 1/s still admits one call
+        self.tokens = self.capacity
         self.t = time.monotonic()
 
     def take(self) -> bool:
         now = time.monotonic()
-        self.tokens = min(self.rate, self.tokens + (now - self.t) * self.rate)
+        self.tokens = min(self.capacity, self.tokens + (now - self.t) * self.rate)
         self.t = now
         if self.tokens >= 1:
             self.tokens -= 1
@@ -182,6 +184,8 @@ _SPEND_CODES = {
 
 XAI_TICKS_PER_USD = 10**10
 
+log = logging.getLogger("gateway.providers")
+
 
 class LiveProvider:
     def __init__(self, s: Settings, client: httpx.AsyncClient | None = None):
@@ -193,7 +197,11 @@ class LiveProvider:
         self.model = s.live_model or p.model
         self.price_in = p.price_in if s.live_price_in is None else s.live_price_in
         self.price_out = p.price_out if s.live_price_out is None else s.live_price_out
-        self.api_key = s.live_api_key or os.environ.get(p.key_env, "")
+        self.api_key = s.live_api_key.get_secret_value() or os.environ.get(p.key_env, "")
+        if not self.api_key:
+            raise ValueError(
+                f"live provider {self.name} has no API key (LIVE_API_KEY or {p.key_env})"
+            )
         # SDK-style retries stay off: every retry would need a fresh reservation.
         self.client = client or httpx.AsyncClient(timeout=s.live_timeout_s)
 
@@ -220,14 +228,23 @@ class LiveProvider:
                 json=body,
                 headers={"Authorization": f"Bearer {self.api_key}"},
             )
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            # Never reached the provider: billing is known to be zero.
+            raise ProviderError(502, f"could not connect to {self.name}") from e
         except (httpx.TimeoutException, httpx.TransportError) as e:
-            raise ProviderTimeout(str(e)) from e
+            raise ProviderTimeout(type(e).__name__) from e
         if r.status_code >= 400:
             raise _error_from(r)
-        data = r.json()
+        try:
+            return self._parse(r.json())
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            # Billing unknown: keep the full hold, as for missing usage.
+            raise ProviderTimeout("malformed provider response") from e
+
+    def _parse(self, data: dict) -> Completion:
         usage = data.get("usage") or {}
-        if "prompt_tokens" not in usage or "completion_tokens" not in usage:
-            raise ProviderTimeout("response carried no usage")  # keep the full hold
+        if usage.get("prompt_tokens") is None or usage.get("completion_tokens") is None:
+            raise ValueError("response carried no usage")
         pt = int(usage["prompt_tokens"])
         ct = int(usage["completion_tokens"])
         reasoning = int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
@@ -259,9 +276,14 @@ def _error_from(r: httpx.Response) -> ProviderError:
     except ValueError:
         retry_after = None
     spend = r.status_code == 402 or bool(codes & _SPEND_CODES)
+    upstream_msg = str(err.get("message") or r.text[:200])
+    if r.status_code in (401, 403):
+        # Upstream auth messages can echo part of the key: keep them server-side.
+        log.warning("provider rejected credentials (%s): %s", r.status_code, upstream_msg)
+        upstream_msg = "provider rejected credentials"
     return ProviderError(
         r.status_code,
-        str(err.get("message") or r.text[:200]),
+        upstream_msg,
         retry_after=retry_after,
         spend_limit=spend,
     )

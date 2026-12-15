@@ -60,6 +60,8 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
   - `GET /admin/swarms/{team}/{swarm}`: returns `{limit, reserved, used, consumed, remaining, overshoot, exhausted}`
   - `DELETE /admin/swarms/{team}/{swarm}`
 - `GET /healthz`, `GET /metrics`
+- Team and swarm names must be DNS-1123 labels (`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`), so they can't collide inside `as:{team}:{swarm}:*` keys.
+- The admin API shares the port with `/v1` and has no authentication. Accepted for the deadline: tenant pods are trusted. The post-deadline fix is a separate admin port plus a NetworkPolicy that only lets the operator reach it.
 
 ### Errors
 
@@ -71,6 +73,8 @@ Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
 | 429 | `rate_limited` (with `Retry-After`) | back off; no `XACK` |
 | 503 | `spend_cap_reached` | stop pulling; exit 0 |
 | 502 | `provider_error` | no `XACK`; the task is reclaimed later |
+| 404 | `unknown_swarm` | the operator has not registered the budget yet: back off and retry; no `XACK` |
+| 400 | `bad_swarm`, `bad_request`, `live_unavailable` | a bug or misconfiguration: log it and exit non-zero; no `XACK` |
 
 ## Metrics
 

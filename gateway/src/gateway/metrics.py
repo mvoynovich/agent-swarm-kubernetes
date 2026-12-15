@@ -35,3 +35,12 @@ class Metrics:
     def budget(self, team: str, swarm: str, provider: str, st: BudgetState) -> None:
         self.remaining.labels(team, swarm, provider).set(st.remaining)
         self.overshoot.labels(team, swarm, provider).set(st.overshoot)
+
+    def forget(self, team: str, swarm: str, providers: tuple[str, ...]) -> None:
+        """Drop a deleted swarm's gauge series so they don't linger."""
+        for provider in providers:
+            for g in (self.remaining, self.overshoot):
+                try:
+                    g.remove(team, swarm, provider)
+                except KeyError:
+                    pass

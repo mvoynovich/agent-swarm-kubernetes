@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,9 +28,10 @@ class Settings(BaseSettings):
     mock_error_rate: float = 0.0
     mock_rate_limit_rps: float = 0.0  # 0 = provider rate limit off
 
-    # Live provider (one OpenAI-compatible adapter, profiles in live.py).
+    # Live provider (one OpenAI-compatible adapter, profiles in providers.py).
     live_provider: str = "openai"  # openai | xai | anthropic
-    live_api_key: str = ""  # falls back to OPENAI_API_KEY / XAI_API_KEY / ANTHROPIC_API_KEY
+    # Falls back to OPENAI_API_KEY / XAI_API_KEY / ANTHROPIC_API_KEY.
+    live_api_key: SecretStr = SecretStr("")
     live_model: str = ""  # overrides the profile default
     live_price_in: float | None = None  # USD per 1M tokens, overrides the profile
     live_price_out: float | None = None

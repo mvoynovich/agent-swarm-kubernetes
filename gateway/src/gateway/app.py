@@ -5,13 +5,17 @@ Contract: docs/design.md ("Gateway HTTP API" and "Budget enforcement").
 
 from __future__ import annotations
 
+import asyncio
+import math
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, Header, Request, Response
+from fastapi import FastAPI, Header, Path, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
@@ -31,28 +35,34 @@ def error(status: int, code: str, message: str, headers: dict | None = None) -> 
     )
 
 
+# Team and swarm names are Kubernetes names (DNS-1123 labels), so they can't contain ':'
+# and collide inside the `as:{team}:{swarm}:*` keys.
+NAME_PATTERN = r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+_NAME = re.compile(NAME_PATTERN)
+
+
 def parse_swarm(x_swarm: str | None) -> tuple[str, str] | None:
     if not x_swarm or x_swarm.count("/") != 1:
         return None
     team, swarm = x_swarm.split("/")
-    return (team, swarm) if team and swarm else None
+    return (team, swarm) if _NAME.match(team) and _NAME.match(swarm) else None
 
 
 class ChatRequest(BaseModel, extra="allow"):
     model: str | None = None
     messages: list[dict]
-    max_tokens: int | None = Field(default=None, ge=1)
-    max_completion_tokens: int | None = Field(default=None, ge=1)
+    max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    max_completion_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
 
 
 class UsageReport(BaseModel):
     task_id: str
-    prompt_tokens: int = Field(ge=0)
-    completion_tokens: int = Field(ge=0)
+    prompt_tokens: int = Field(ge=0, le=10**9)
+    completion_tokens: int = Field(ge=0, le=10**9)
 
 
 class BudgetPut(BaseModel):
-    token_limit: int = Field(ge=0)
+    token_limit: int = Field(ge=0, le=10**12)
     llm: Literal["mock", "live"] = "mock"
 
 
@@ -82,6 +92,12 @@ def create_app(
 
     app = FastAPI(title="agent-swarm gateway", lifespan=lifespan)
     app.state.settings, app.state.store, app.state.metrics = s, store, metrics
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_request(_: Request, exc: RequestValidationError):
+        # OpenAI-style body instead of FastAPI's 422 {"detail": ...}; see the error table.
+        msg = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+        return error(400, "bad_request", msg[:500])
 
     # --- LLM path --------------------------------------------------------------
 
@@ -129,7 +145,7 @@ def create_app(
                 return error(503, "spend_cap_reached", f"provider spend limit: {e}")
             if e.status == 429:
                 count(429)
-                ra = str(int(e.retry_after or 1))
+                ra = str(max(1, math.ceil(e.retry_after or 1)))
                 return error(
                     429, "rate_limited", f"provider rate limit: {e}", headers={"Retry-After": ra}
                 )
@@ -140,13 +156,15 @@ def create_app(
             count(502)
             return error(502, "provider_error", f"provider did not answer: {e}")
         except BaseException:
-            await store.settle_unknown(ticket)  # e.g. cancelled: never leak the hold
+            # e.g. cancelled: never leak the hold, even if the cancellation is re-delivered.
+            await asyncio.shield(store.settle_unknown(ticket))
             raise
         metrics.latency.labels(team, swarm, pname).observe(time.perf_counter() - t0)
 
-        after = await store.settle_usage(ticket, c.prompt_tokens, c.completion_tokens, c.cost_micro)
+        # Ground truth first, so a Redis error while settling can't lose it.
         metrics.tokens.labels(team, swarm, pname, "prompt").inc(c.prompt_tokens)
         metrics.tokens.labels(team, swarm, pname, "completion").inc(c.completion_tokens)
+        after = await store.settle_usage(ticket, c.prompt_tokens, c.completion_tokens, c.cost_micro)
         if after is not None:
             metrics.budget(team, swarm, pname, after)
         count(200)
@@ -180,21 +198,35 @@ def create_app(
     # --- admin -----------------------------------------------------------------
 
     @app.put("/admin/swarms/{team}/{swarm}")
-    async def put_budget(team: str, swarm: str, body: BudgetPut):
+    async def put_budget(
+        body: BudgetPut,
+        team: str = Path(pattern=NAME_PATTERN),
+        swarm: str = Path(pattern=NAME_PATTERN),
+    ):
+        if body.llm == "live":
+            try:
+                live()
+            except ValueError as e:
+                return error(400, "live_unavailable", str(e))
         st = await store.put(team, swarm, body.token_limit, body.llm)
         metrics.budget(team, swarm, "mock" if body.llm == "mock" else s.live_provider, st)
         return st.as_dict()
 
     @app.get("/admin/swarms/{team}/{swarm}")
-    async def get_budget(team: str, swarm: str):
+    async def get_budget(
+        team: str = Path(pattern=NAME_PATTERN), swarm: str = Path(pattern=NAME_PATTERN)
+    ):
         st = await store.get(team, swarm)
         if st is None:
             return error(404, "unknown_swarm", f"no budget registered for {team}/{swarm}")
         return st.as_dict()
 
     @app.delete("/admin/swarms/{team}/{swarm}", status_code=204)
-    async def delete_budget(team: str, swarm: str):
+    async def delete_budget(
+        team: str = Path(pattern=NAME_PATTERN), swarm: str = Path(pattern=NAME_PATTERN)
+    ):
         await store.delete(team, swarm)
+        metrics.forget(team, swarm, ("mock", s.live_provider))
         return Response(status_code=204)
 
     @app.get("/admin/spend")
