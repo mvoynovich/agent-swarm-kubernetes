@@ -126,12 +126,36 @@ Each configuration runs at least **three times**. Results are reported as mean a
 
 ## Getting Started
 
-```bash
-# Local development (planned)
-docker compose up
+### Run locally (Docker Compose)
 
-# Cluster (planned)
-./infra/up.sh                 # provision 3 Multipass VMs + k3s
+Redis, the gateway (mock LLM) and 3 workers for the swarm `team-a/demo`:
+
+```bash
+docker compose --profile tools build
+docker compose up -d --wait                        # WORKERS=8 / BUDGET_MODE=post-call to vary
+
+# Register the swarm's budget (workers back off until it exists), then seed tasks.
+curl -X PUT localhost:8000/admin/swarms/team-a/demo \
+  -H 'content-type: application/json' -d '{"token_limit": 200000}'
+docker compose run --rm producer --swarm team-a/demo --count 60
+
+curl -s localhost:8000/admin/swarms/team-a/demo    # budget: used, consumed, overshoot
+docker compose exec redis redis-cli HLEN as:team-a:demo:results
+docker compose down -v
+```
+
+### Tests
+
+Each component (`gateway/`, `worker/`, `producer/`) is a uv project. The tests need a Redis 7 on port 6390:
+
+```bash
+docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
+(cd gateway && uv run pytest -q) && (cd worker && uv run pytest -q) && (cd producer && uv run pytest -q)
+```
+
+### Cluster (planned)
+
+```bash
 kubectl apply -f deploy/crds/
 kubectl apply -f examples/research-a.yaml
 kubectl get agentswarms -A -w
