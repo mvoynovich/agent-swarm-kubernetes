@@ -4,7 +4,7 @@ A run-through to record. Each scene has what to **say**, what to **run** and wha
 
 ## The recorded video
 
-[`docs/demo/demo-full-vm.mp4`](demo/demo-full-vm.mp4) (recorded on the Multipass VMs) covers all eight scenes without audio. Read the **Say** lines over it. To rebuild it:
+[`docs/demo/demo-full-vm.mp4`](demo/demo-full-vm.mp4) (recorded on the Multipass VMs) covers all eight scenes without audio. To narrate it, use [SPEAKER_NOTES.md](SPEAKER_NOTES.md), which is timed to the video. To rebuild it:
 
 ```bash
 source infra/multipass/env.sh   # or infra/k3d/env.sh
@@ -126,7 +126,7 @@ docker start k3d-swarm-agent-1                       # VMs: multipass start swar
 kubectl -n team-a delete agentswarm failover
 ```
 
-**Say:** "We stopped a whole node mid-run. The pods on that node still say Running, but they are gone. The node can no longer report to Kubernetes, so we see their last known status. Workers acknowledge a task only after its result is stored, and results are keyed by task ID. Tasks that were in flight on the dead node sit unacknowledged until a surviving worker claims them with XAUTOCLAIM after 60 seconds. Every task finishes and none are duplicated. In Experiment 4 we lost no tasks and wrote no duplicate results."
+**Say:** "We stopped a whole node mid-run. The pods on that node still say Running, but they are gone. The node can no longer report to Kubernetes, so we see their last known status. Workers acknowledge a task only after its result is stored, and results are keyed by task ID. Tasks that were in flight on the dead node sit unacknowledged until a surviving worker claims them with XAUTOCLAIM after 60 seconds. Every task finishes, and no result is stored twice. In Experiment 4 we lost no tasks and wrote no duplicate results."
 
 `dup_attempts` prints an empty line (no duplicate was ever attempted). `HLEN as:team-a:failover:results` would print 300.
 

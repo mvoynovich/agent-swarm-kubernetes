@@ -157,7 +157,7 @@ docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
 
 ### Cluster, live LLM and experiments
 
-[`docs/RUNNING.md`](docs/RUNNING.md) is the full guide. It covers creating the cluster (k3d or Multipass VMs) and KEDA, running a swarm through the operator, adding a live-LLM API key safely and running the experiments. [`docs/RESULTS.md`](docs/RESULTS.md) has every result and figure. [`docs/DEMO.md`](docs/DEMO.md) is the demo script, and [`docs/demo/demo-full-vm.mp4`](docs/demo/demo-full-vm.mp4) is the recorded demo (9 min, no audio yet).
+[`docs/RUNNING.md`](docs/RUNNING.md) is the full guide. It covers creating the cluster (k3d or Multipass VMs) and KEDA, running a swarm through the operator, adding a live-LLM API key safely and running the experiments. [`docs/RESULTS.md`](docs/RESULTS.md) has every result and figure. [`docs/DEMO.md`](docs/DEMO.md) is the demo script, and [`docs/demo/demo-full-vm.mp4`](docs/demo/demo-full-vm.mp4) is the recorded demo (9 min, no audio yet). [`docs/SPEAKER_NOTES.md`](docs/SPEAKER_NOTES.md) is the narration, timed to the video.
 
 Pick a cluster. The two are interchangeable, and you choose per terminal:
 
