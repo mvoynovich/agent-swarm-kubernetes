@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the images, push them to the k3d registry and apply the core services.
-# Needs the k3d cluster from wayfinder #44:
+# Needs a cluster: infra/k3d/up.sh or infra/multipass/up.sh. The k3d one is:
 #   k3d cluster create swarm --servers 1 --agents 2 --registry-create swarm-registry:0.0.0.0:5050 --wait
 set -euo pipefail
 cd "$(dirname "$0")/.."

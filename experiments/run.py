@@ -12,12 +12,13 @@ Output: experiments/results/<exp>/<config>/rep<N>/{samples.csv,results.json}
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from experiments import exp1, exp2, exp3, exp4, live
 
-OUT = Path(__file__).parent / "results"
+OUT = Path(os.environ.get("RESULTS_DIR", Path(__file__).parent / "results"))
 
 
 def main() -> int:

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Demo slides (scenes 1, 7, 8)</title>
+<!-- One slide per URL hash: slides.html#problem. Rendered to PNG by ../build.sh. -->
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #f3f3f3; color: #222; font: 34px/1.4 "Helvetica Neue", Arial, sans-serif }
+  section { display: none; width: 1920px; height: 1080px; padding: 70px 100px; flex-direction: column }
+  section:target { display: flex }
+  .tag { color: #555; font-size: 28px; margin-bottom: 8px }
+  h1 { font-size: 58px; line-height: 1.15; color: #1d66ba }
+  table { border-collapse: collapse; width: 100%; margin-top: 44px }
+  th { text-align: left; color: #555; font-size: 28px; font-weight: 500; padding: 0 30px 14px 0 }
+  td { border-top: 2px solid #d5d5d5; padding: 26px 30px 26px 0; vertical-align: top }
+  td:first-child { font-weight: 700; white-space: nowrap }
+  .foot { margin-top: auto; font-size: 30px; color: #444 }
+  .row { display: flex; flex: 1; min-height: 0; gap: 60px; margin-top: 36px; align-items: center }
+  .fig { background: #fff; padding: 24px; width: 1130px; height: 830px; display: flex; align-items: center; justify-content: center }
+  .fig img { max-width: 100%; max-height: 100% }
+  .pts { flex: 1 }
+  .pts p { margin-bottom: 34px }
+  .pts b { display: block; font-size: 50px; line-height: 1.2 }
+  .wide { flex-direction: column; align-items: stretch; gap: 30px }
+  .wide .fig { width: 100%; height: 640px }
+  .wide .pts { display: flex; gap: 60px; flex: none }
+  .wide .pts p { flex: 1; margin: 0 }
+  body:has(.note:target) { background: transparent }
+  .note { position: static; padding: 0; width: 1920px; height: 1080px; justify-content: flex-end }
+  .note div { background: #1d66ba; color: #fff; padding: 34px 50px; margin: 0 60px 70px; font-size: 36px }
+</style>
+<section id="problem">
+  <div class="tag">Scene 1: the problem</div>
+  <h1>Agent swarms don't behave like web services</h1>
+  <table>
+    <tr><th></th><th>What goes wrong</th><th>What we built</th></tr>
+    <tr><td>Scaling</td><td>Agents waiting on an LLM look idle to CPU autoscaling</td><td>KEDA scales workers on queue depth</td></tr>
+    <tr><td>Isolation</td><td>One team's runaway swarm starves the others</td><td>Namespaces, pod quotas, per-team rate limits</td></tr>
+    <tr><td>Cost</td><td>Kubernetes has no concept of token spend</td><td>An LLM gateway reserves tokens before each call</td></tr>
+    <tr><td>Failure</td><td>A dead node can lose or duplicate in-flight work</td><td>Redis Streams: acknowledge only after the result is stored</td></tr>
+  </table>
+  <div class="foot">A team submits one AgentSwarm resource. A custom operator handles the rest.</div>
+</section>
+<section id="exp1"><div class="tag">Scene 7: results, Experiment 1</div><h1>CPU autoscaling never tracked the queue</h1>
+  <div class="row"><div class="fig"><img src="../../../experiments/figures-vm/exp1_autoscaling.png"></div><div class="pts">
+    <p><b>32 s</b>median task latency with KEDA, which reacts in about 1 s</p>
+    <p><b>About 5 min</b>median with the CPU autoscaler</p>
+    <p>Agents waiting on the LLM stayed under 30% CPU. KEDA used about twice the pod-minutes.</p></div></div></section>
+<section id="exp2"><div class="tag">Scene 7: results, Experiment 2</div><h1>Rate limits protect the small team</h1>
+  <div class="row"><div class="fig"><img src="../../../experiments/figures-vm/exp2_noisy_neighbor.png"></div><div class="pts">
+    <p><b>60 s</b>small team's p95 latency with no limits</p>
+    <p><b>6 s</b>with a pod quota and a per-team rate limit</p>
+    <p>The shared resource is LLM throughput, not pods.</p></div></div></section>
+<section id="exp3"><div class="tag">Scene 7: results, Experiment 3</div><h1>Reserving tokens up front stops overspending</h1>
+  <div class="row"><div class="fig"><img src="../../../experiments/figures-vm/exp3_overshoot.png"></div><div class="pts">
+    <p><b>55% over budget</b>counting after each call, 32 agents (14% at 8 agents)</p>
+    <p><b>Never over</b>with reservation</p>
+    <p>The cost: reservation stops about 14% early at 32 agents.</p></div></div></section>
+<section id="exp4"><div class="tag">Scene 7: results, Experiment 4</div><h1>Powering off a VM loses no work</h1>
+  <div class="row wide"><div class="fig"><img src="../../../experiments/figures-vm/exp4_k3d_vs_vm.png"></div><div class="pts">
+    <p><b>0 lost, 0 duplicated</b>in all 6 VM failures; 3 tasks reclaimed each time</p>
+    <p><b>197 s to drain</b>against 118 s without a failure</p>
+    <p><b>Similar on k3d</b>204 s and 121 s, one run each</p></div></div></section>
+<section id="live"><div class="tag">Scene 7: results, live-model validation</div><h1>The mock LLM is a conservative stand-in</h1>
+  <div class="row wide"><div class="fig"><img src="../../../experiments/figures/live_validation.png"></div><div class="pts">
+    <p><b>2.2 s vs 1.7 s</b>median latency, mock vs grok-4.20</p>
+    <p><b>5.6 s vs 2.3 s</b>p95: the mock's tail is longer</p>
+    <p><b>About 40% more</b>completion tokens from the mock</p></div></div></section>
+<section id="wrap"><div class="tag">Scene 8: wrap-up</div><h1>Orchestrate on queues, tokens and in-flight work</h1>
+  <table>
+    <tr><td>Scaling</td><td>Queue-based autoscaling</td><td>32 s median instead of about 5 min</td></tr>
+    <tr><td>Isolation</td><td>Pod quotas and per-team rate limits</td><td>Small team's p95: 60 s down to 6 s</td></tr>
+    <tr><td>Cost</td><td>Budget reservation in the gateway</td><td>55% overshoot at 32 agents, eliminated</td></tr>
+    <tr><td>Failure</td><td>Acknowledge after the result is stored</td><td>No lost tasks, no duplicate results</td></tr>
+  </table>
+  <div class="foot">Code, manifests and data are in the repository. docs/RUNNING.md reproduces everything.</div></section>
+<section id="note" class="note"><div>Pods on the stopped node (agent-1) still show "Running". Its kubelet can't report any more, so Kubernetes shows the last status it received.</div></section>
+<section id="k3d-label" class="note"><div>This scene was recorded on the k3d cluster, with the same gateway and worker code.</div></section>

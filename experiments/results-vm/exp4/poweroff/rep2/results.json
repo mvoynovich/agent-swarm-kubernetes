@@ -1,0 +1,26 @@
+{
+ "experiment": "exp4",
+ "images": {
+  "gateway": "swarm-registry:5000/as-gateway@sha256:7e42d6f22444508afb67c959635ecdf558183dd800458b754fba0f393ad1e7ae",
+  "worker": "swarm-registry:5000/as-worker@sha256:e1d6c2f515dec79fb41be97c22763ed32db867098195dfe9e0d86f2dfbe2f462"
+ },
+ "config": "poweroff",
+ "rep": 2,
+ "replicas": 6,
+ "placement": {
+  "swarm-agent-0": 3,
+  "swarm-agent-1": 3
+ },
+ "tasks_total": 300,
+ "results_stored": 300,
+ "lost": 0,
+ "dup_attempts": 0,
+ "reclaimed_tasks": 3,
+ "events": {
+  "stop": 37.38,
+  "stopped": 38.4,
+  "drained": 199.2,
+  "start": 211.93
+ },
+ "time_to_drain_s": 199.2
+}

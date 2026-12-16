@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import socket
 import subprocess
 import time
 
 import httpx
 
-CTX = "k3d-swarm"
+CTX = os.environ.get("KUBE_CONTEXT", "k3d-swarm")
 SYSTEM_NS = "swarm-system"
 
 

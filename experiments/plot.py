@@ -6,6 +6,7 @@ values in the report come from the same code as the plot.
 
 import csv
 import json
+import os
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -16,7 +17,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).parent
-RESULTS, FIGURES = ROOT / "results", ROOT / "figures"
+RESULTS = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
+FIGURES = Path(os.environ.get("FIGURES_DIR", ROOT / "figures"))
 
 # Default validated categorical slots 1-3 (dataviz reference palette, light surface).
 SERIES = {"reservation": "#257de0", "post-call": "#f47230", "self-report": "#00b894"}
