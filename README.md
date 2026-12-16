@@ -41,8 +41,8 @@ Four experiments on a three-VM k3s cluster measure where standard orchestration 
 ## Architecture
 
 ```mermaid
-flowchart LR
-  user["Team"] -->|"AgentSwarm (kubectl apply)"| api
+flowchart TB
+  user["Team"] -->|"AgentSwarm"| api
   subgraph cluster["k3s cluster (3 Multipass VMs)"]
     api["Kubernetes API"]
     keda["KEDA"]
@@ -52,18 +52,18 @@ flowchart LR
   end
   operator["kopf operator"]
   llm["Live LLM provider<br/>(optional)"]
-  operator <-->|"watches swarms, creates worker Deployment and ScaledObject"| api
-  operator -->|"registers budget"| gateway
+  operator <-->|"watches and creates"| api
+  operator -->|"sets budget"| gateway
   operator -->|"seeds tasks"| redis
-  keda -->|"reads queue length"| redis
+  keda -->|"queue length"| redis
   keda -->|"scales"| workers
-  workers <-->|"takes tasks, stores results, then acknowledges"| redis
+  workers <-->|"tasks and results"| redis
   workers -->|"LLM calls"| gateway
-  gateway -->|"reserves and settles tokens"| redis
-  gateway -->|"live mode only"| llm
+  gateway -->|"token budget"| redis
+  gateway -->|"live mode"| llm
 ```
 
-The operator process runs outside the cluster and reaches Redis and the gateway through port-forwards. Every LLM call goes through the gateway, which answers from its built-in mock or forwards to a live provider.
+The operator watches for AgentSwarms and creates each one's worker Deployment and KEDA ScaledObject. It runs outside the cluster and reaches Redis and the gateway through port-forwards. Every LLM call goes through the gateway, which answers from its built-in mock or forwards to a live provider.
 
 ### The `AgentSwarm` custom resource
 
