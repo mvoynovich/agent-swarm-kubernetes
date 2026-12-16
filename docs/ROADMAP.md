@@ -1,5 +1,7 @@
 # Development Roadmap
 
+> This is the original plan, kept for reference. Some items were dropped or changed, and the checkboxes were not kept up to date. See [RESULTS.md](RESULTS.md#limits) for what was done and what differs.
+
 Roadmap for **Workload-Aware Orchestration for Multi-Tenant Agent Swarms on Kubernetes** (see [`project-abstract.pdf`](project-abstract.pdf)). Each phase maps to a GitHub milestone, and each item links to its issue.
 
 ```mermaid
