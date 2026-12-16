@@ -4,7 +4,7 @@ A run-through to record. Each scene has what to **say**, what to **run** and wha
 
 ## The recorded video
 
-`docs/demo/demo-full-vm.mp4` (recorded on the Multipass VMs) covers all eight scenes without audio. Read the **Say** lines over it. To rebuild it:
+[`docs/demo/demo-full-vm.mp4`](demo/demo-full-vm.mp4) (recorded on the Multipass VMs) covers all eight scenes without audio. Read the **Say** lines over it. To rebuild it:
 
 ```bash
 source infra/multipass/env.sh   # or infra/k3d/env.sh
@@ -14,7 +14,7 @@ docs/demo/record.sh 6           # scene 6 (needs the live-llm secret)
 NOTE1=242,255.3 NOTE2=264.5,280.5 docs/demo/build.sh
 ```
 
-After re-recording, check `NOTE1` and `NOTE2` (seconds into the scenes 2-5 recording). In the current video, scene 6 was recorded on k3d and is labelled so: `SCENE6=k3d-scenes-6.mp4 SCENE6_LABEL=k3d-label`. The MP4s are not in git.
+After re-recording, check `NOTE1` and `NOTE2` (seconds into the scenes 2-5 recording). In the current video, scene 6 was recorded on k3d and is labelled so: `SCENE6=k3d-scenes-6.mp4 SCENE6_LABEL=k3d-label`. Only the finished video is in git; the intermediate recordings are not.
 
 The sections below are for running the demo live instead.
 
