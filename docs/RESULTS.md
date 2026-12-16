@@ -155,7 +155,7 @@ This ran on k3d only. It compares the mock with an external provider, and neithe
   - Experiment 1 tested only bursty load and one KEDA polling interval;
   - gang admission (Experiment 5, a stretch goal) was not built;
   - the real-model check used grok-4.20, not Claude Haiku;
-  - experiment data comes from the harness, not from Prometheus.
+  - the Prometheus and Grafana setup, including the dashboard, was not built. The gateway and workers expose metrics, but experiment data comes from the harness.
 - **The real-model check** covers one provider and 40 prompts.
 
 ## Redrawing the figures

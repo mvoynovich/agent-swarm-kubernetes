@@ -82,7 +82,7 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
 - **Redis memory.** `maxmemory 400mb` with `noeviction`, below the 512 Mi limit. When full, Redis refuses writes instead of being OOM-killed or evicting keys.
 - **Reproducibility.** Every experiment's `results.json` records `images`: the gateway's running image digest and the worker tag's registry digest.
 - **Tenant namespaces:** label each one with `swarms.csci6962.dev/tenant=true` and `pod-security.kubernetes.io/enforce=restricted`. The harness does this through `ensure_namespace`. Without the tenant label, workers can't reach Redis and crash-loop after their 30 s retry.
-- **Prometheus** may scrape the gateway from a `monitoring` namespace.
+- **Metrics access:** the policy also lets a `monitoring` namespace scrape the gateway, for anyone who adds Prometheus. None is installed.
 - **Results were rerun after the hardening (2026-12-15).** Every committed Exp 1–4 result comes from the hardened cluster. The pre-hardening results are in git history at `960baea`. No conclusion changed:
 
   | Measure | Before | After |
@@ -145,7 +145,7 @@ Errors use an OpenAI-style body, `{"error": {"code": "...", "message": "..."}}`.
 | `as_task_latency_seconds` | worker | histogram | | per-task wall time inside the worker |
 | `as_dup_attempts_total` | worker | counter | | **Duplicate attempts** |
 
-The metrics feed the Grafana dashboard and the token ground truth. Experiment results are computed by the harness (below), not exported from Prometheus.
+The gateway's token counter is the ground truth for Experiment 3. No Prometheus or Grafana setup is included. Experiment results are computed by the harness (below), not exported from Prometheus.
 
 ## Experiment protocol
 
@@ -169,7 +169,7 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
   6. Tears down.
   - Output goes to `experiments/results/<exp>/<config>/rep<N>/`.
 - **Figures:** `experiments/plot.py` draws every figure from those directories. There is no notebook.
-- **Prometheus and Grafana** are for live viewing only. No experiment data is exported from Prometheus.
+- **Prometheus and Grafana** were dropped from the plan. The harness collects all experiment data.
 - **Task latency** = `finished_at` − enqueue time. The enqueue time is the millisecond timestamp in the task's stream entry ID, so the task schema doesn't change.
 - **Repetitions:** 3 runs per configuration, reported as mean ± sd.
 

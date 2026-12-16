@@ -11,21 +11,32 @@ As organizations run LLM agent swarms on shared infrastructure, cluster platform
 This project builds a multi-tenant platform for running agent swarms on Kubernetes. At its center is a custom operator that manages each swarm's lifecycle. The platform:
 
 - **scales** agents on queue depth with KEDA,
-- **isolates** teams with namespaces and resource quotas,
+- **isolates** teams with namespaces, pod quotas and per-team rate limits,
 - **enforces** per-swarm token budgets through a central LLM gateway, and
 - **survives** node failures with a recoverable task queue.
 
-Experiments on a three-VM k3s cluster measure where standard orchestration falls short for agent workloads, and which mechanisms make shared agent infrastructure reliable and keep its costs under control.
+Four experiments on a three-VM k3s cluster measure where standard orchestration falls short for agent workloads, and how well each mechanism works:
+
+- **Scaling on the queue** cut median task latency from 306 s to 32 s, compared with CPU-based autoscaling.
+- **Reserving tokens before each call** never went over budget. Counting them afterwards overspent by 55% with 32 agents.
+- **A pod quota and a rate limit** cut a small team's p95 latency from 60 s to 6 s beside a noisy team.
+- **Six node failures** lost no tasks and stored no duplicate results.
+
+| Start here | |
+|---|---|
+| [Results](docs/RESULTS.md) | every result and figure, with limits |
+| [Running it](docs/RUNNING.md) | set up either cluster, run swarms and experiments |
+| [Demo video](docs/demo/demo-full-vm.mp4) | 9 minutes, no audio; narration in the [speaker notes](docs/SPEAKER_NOTES.md) |
+| [Design](docs/design.md) | data layout, APIs, budget rules and experiment protocol |
 
 ## Problems and Mechanisms
 
 | Problem | What goes wrong today | Mechanism in this platform |
 |---|---|---|
 | **Scaling** | CPU-based autoscaling sees idle-looking pods while agents wait on API calls, so it scales up late or never. | KEDA's **Redis Streams scaler** sizes the worker Deployment from `0` to `maxAgents` based on consumer-group pending/lag counts. |
-| **Isolation** | One team's runaway swarm starves every other team of pods and shared services. | One **namespace per team** with a `ResourceQuota` (pods, CPU, memory) and a `LimitRange`. The operator never sets replicas above `maxAgents`. The gateway applies **per-team rate limits**. |
-| **Cost** | Kubernetes has no concept of token spend, so a swarm can exceed its budget before anyone notices. | A **FastAPI LLM gateway** reserves each request's `max_tokens` against the swarm's budget with an **atomic Redis counter**, then settles the actual usage. When the budget runs out, the gateway rejects calls and the operator scales the swarm to zero (`BudgetExceeded`). |
+| **Isolation** | One team's runaway swarm starves every other team of pods and shared services. | One **namespace per team**, with a **NetworkPolicy** around Redis and the gateway. A `ResourceQuota` caps a team's pods, and the gateway can apply a **per-team rate limit**. Both limits are optional settings; Experiment 2 turns them on. The operator never sets replicas above `maxAgents`. |
+| **Cost** | Kubernetes has no concept of token spend, so a swarm can exceed its budget before anyone notices. | A **FastAPI LLM gateway** reserves the most each request could use (prompt estimate plus `max_tokens`) against the swarm's budget with an **atomic Redis counter**, then settles the actual usage. When the budget runs out, the gateway rejects calls and the operator scales the swarm to zero (`BudgetExceeded`). |
 | **Failure** | A dead node can silently lose or duplicate in-flight work. | Stateless agents read through **Redis consumer groups**. A worker sends `XACK` only after it writes the result, and results are keyed by task ID. Stale tasks are reclaimed with `XAUTOCLAIM`. Redis uses **AOF persistence** on a PV. |
-| **Coordination** *(stretch)* | Swarms that need all agents at once can deadlock when only partly scheduled. | **Kueue gang admission**: a swarm is admitted only when all of its agents can run at once. |
 
 ## Architecture
 
@@ -41,10 +52,12 @@ Experiments on a three-VM k3s cluster measure where standard orchestration falls
                  │  │ LLM gateway  │────────────────▶│    Redis     │◀─────────────────────────┘        │
                  │  │  (FastAPI)   │                 │ Streams + AOF│   XREADGROUP / XACK / XAUTOCLAIM  │
                  │  └──────┬───────┘                 └──────────────┘                                   │
-                 │         │ mock | claude-haiku                                                        │
-                 │         ▼                  Prometheus + Grafana ◀── gateway, Redis, KEDA, pod metrics│
+                 │         │                                                                            │
+                 │         ▼  mock LLM (built in) or a live provider                                    │
                  └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The operator process itself runs outside the cluster and reaches Redis and the gateway through port-forwards. Everything else in the box runs inside it.
 
 ### The `AgentSwarm` custom resource
 
@@ -55,74 +68,69 @@ apiVersion: swarms.csci6962.dev/v1
 kind: AgentSwarm
 metadata: { name: research-a, namespace: team-a }
 spec:
-  goal: "Summarize 500 support tickets by root cause"
-  maxAgents: 6
-  tokenBudget: 200000
-  model: mock            # or claude-haiku for validation runs
-status:
-  phase: Running         # Pending | Running | Succeeded | BudgetExceeded | Failed
-  tokensUsed: 48210
-  tasksDone: 131
+  goal: "Summarize support ticket {i}"   # prompt template; {i} is the task number
+  taskCount: 100
+  maxTokensPerTask: 256
+  maxAgents: 10
+  tokenBudget: 50000
+  llm: mock              # mock | live
+status:                  # written by the operator
+  phase: Running         # Pending | Running | Succeeded | BudgetExceeded
+  tasksTotal: 100
+  tasksDone: 54
+  tokensUsed: 19876
+  agents: 10
 ```
 
 ### Components
 
 | Component | Description |
 |---|---|
-| **Operator** | Python + kopf. Owns the `AgentSwarm` CRD lifecycle: creates the worker Deployment, KEDA ScaledObject, and gateway budget, updates status, and scales to zero on budget exhaustion. |
-| **Gateway** | FastAPI service that every LLM call goes through. Handles token budget reservation and settlement, per-team rate limits, a mock LLM mode, and a Claude Haiku pass-through with a hard spending cap. Exposes Prometheus metrics. |
+| **Operator** | Python + kopf. Owns the `AgentSwarm` lifecycle: creates the worker Deployment, KEDA ScaledObject and gateway budget, seeds the tasks, updates status, and scales to zero when the swarm finishes or runs out of budget. It runs outside the cluster (`operator/run.sh`). |
+| **Gateway** | FastAPI service that every LLM call goes through. Handles token budget reservation and settlement, per-team rate limits, the mock LLM, and live providers (OpenAI, xAI or Anthropic) under a hard spending cap. |
 | **Worker** | Stateless agent process. Consumes tasks from a Redis Streams consumer group, calls the gateway, writes results keyed by task ID, then sends `XACK`. |
 | **Redis** | Task streams, results, and budget counters. AOF persistence on a PV, pinned to the control-plane node. |
-| **Observability** | Prometheus and Grafana, with a dashboard covering gateway, Redis, KEDA, and pod metrics. |
+| **Producer** | Puts a swarm's tasks on its queue. The operator uses it as a library, and it also runs on its own. |
 
 ### Mock LLM
 
-The gateway's mock mode returns canned responses with configurable **latency** (log-normal, median ≈ 2 s), **token counts**, **error rate**, and **provider rate limits**. Experiments are therefore free and exactly repeatable. A smaller validation run against **Claude Haiku**, with a hard spending cap in the gateway, checks that the mock behaves like a real model.
+The gateway's mock mode returns canned responses with configurable **latency** (log-normal, median 2 s), **token counts**, **error rate** and **provider rate limit**. Runs are seeded, so experiments are free and repeatable. A 40-prompt comparison with a real model, xAI's `grok-4.20`, showed that the mock is a conservative stand-in: it has a longer latency tail and writes about 40% more tokens.
 
 ## Infrastructure
 
 - **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is meant for development. Results from both are in the repository.
-- **Images:** Agent, gateway, and operator images are built with Docker and pushed to a **local registry**. k3s runs them with containerd.
+- **Images:** The worker, gateway and producer images are built with Docker and pushed to a **local registry**. k3s runs them with containerd.
 - **Local dev:** **Docker Compose** runs the worker, gateway, and Redis on one host for fast iteration.
-- **Monitoring:** Prometheus and Grafana.
 
 ## Experiments
 
-Each configuration runs at least **three times**. Results are reported as mean and spread, and raw data is exported from Prometheus.
+All four ran on both clusters and led to the same conclusions. These are the VM results, with three runs per configuration. The experiment harness samples the cluster and stores the raw data in the repository.
 
-| # | Experiment | Compared | Measures | Hypothesis |
-|---|---|---|---|---|
-| 1 | **Autoscaling** | CPU-based HPA vs. KEDA (two polling intervals) under steady, bursty, and mixed-size load | Median/p95 job latency, scaling reaction time, pod count over time, idle pod-minutes | HPA barely scales. KEDA tracks queue depth and scales to zero between bursts. |
-| 2 | **Noisy neighbor** | Runaway swarm in team A vs. fixed workload in team B: no limits / quotas only / quotas + gateway rate limits | Team B p95 latency and throughput | Quotas protect B's pod capacity. Gateway limits are also needed to protect B's LLM throughput. |
-| 3 | **Budget enforcement** | Agent self-reporting vs. post-call gateway counting vs. gateway reservation at 1, 8, and 32 concurrent agents | Tokens spent past budget | Overshoot grows with concurrency in the first two modes and stays near zero with reservation. |
-| 4 | **Node failure** | `multipass stop` an agent node mid-job, reclaim on/off, default (300 s) vs. tuned eviction | Time to recovery, tasks lost, tasks reprocessed, duplicate results | With reclaim on, no tasks are lost and no duplicate results are written. Recovery time is dominated by eviction timing. |
-| 5 | **Gang admission** *(stretch)* | Competing swarms on a small cluster, with vs. without Kueue | Deadlocked swarms, queue wait time, cluster utilization | — |
+| # | Experiment | Compared | Result |
+|---|---|---|---|
+| 1 | **Autoscaling** | CPU-based HPA vs. KEDA, under bursts of tasks | Median latency 306 s vs. **32 s**. The HPA never scaled up. KEDA used about twice the pod-minutes. |
+| 2 | **Noisy neighbor** | No limits vs. a pod quota plus a per-team rate limit | The small team's p95 latency fell from 60 s to **6 s**. |
+| 3 | **Budget enforcement** | Agent self-reporting vs. counting after each call vs. reservation, at 1, 8 and 32 agents | At 32 agents, the first two overspent by about 55%. Reservation **never overspent**, and stopped about 14% early. |
+| 4 | **Node failure** | No failure vs. a clean VM stop vs. a forced power-off | **No tasks lost and no duplicate results** in 6 failures. Work took 197 s instead of 118 s. |
 
-## Repository Layout (planned)
+[`docs/RESULTS.md`](docs/RESULTS.md) has the figures, the k3d results, the limits of the evidence, and what changed from the [original abstract](docs/project-abstract.pdf).
+
+## Repository Layout
 
 ```
 .
-├── operator/          # kopf operator + AgentSwarm CRD logic
-├── gateway/           # FastAPI LLM gateway (budgets, rate limits, mock LLM)
+├── operator/          # kopf operator for AgentSwarm
+├── gateway/           # FastAPI LLM gateway (budgets, rate limits, mock and live LLMs)
 ├── worker/            # stateless agent worker
-├── deploy/
-│   ├── crds/          # AgentSwarm CustomResourceDefinition
-│   ├── base/          # gateway, Redis, operator manifests
-│   ├── tenants/       # per-team namespaces, ResourceQuota, LimitRange
-│   ├── keda/          # KEDA install / ScaledObject templates
-│   ├── monitoring/    # Prometheus, Grafana, dashboards
-│   └── kueue/         # (stretch) Kueue config
+├── producer/          # puts tasks on a swarm's queue
+├── deploy/            # AgentSwarm CRD, Redis, gateway and NetworkPolicy manifests
 ├── infra/             # k3d/ and multipass/ clusters, smoke test
-├── experiments/       # load generator, experiment runners, analysis notebooks
+├── examples/          # AgentSwarms used in the demo
+├── experiments/       # harness, raw results, figures and plotting scripts
 ├── docker-compose.yml # local dev stack
-└── docs/              # abstract, roadmap, design notes, results
+├── GLOSSARY.md        # project terms
+└── docs/              # results, run guide, design, demo and abstract
 ```
-
-## Deliverables
-
-- Public repository with manifests, operator, gateway, and worker code
-- Grafana dashboard
-- Experiment results and write-up
 
 ## Getting Started
 
