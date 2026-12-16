@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Record the terminal scenes: docs/demo/record.sh [2-5|6]   -> docs/demo/{k3d,vm}-scenes-<part>.mp4
-# Uses k3d, or the Multipass VMs after `source infra/multipass/env.sh`.
+# Records the cluster this terminal has selected (source infra/k3d/env.sh or infra/multipass/env.sh).
 # Needs operator/run.sh running against the same cluster and nothing else on it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+: "${KUBE_CONTEXT:?select a cluster first: source infra/k3d/env.sh or infra/multipass/env.sh}"
 part=${1:-2-5}; name=k3d; [ "${NODE_DRIVER:-docker}" = multipass ] && name=vm
 dir=$(mktemp -d); tape=$dir/demo.tape; trap 'rm -rf "$dir"' EXIT
 python3 - "$part" "$name" > "$tape" <<'PY'

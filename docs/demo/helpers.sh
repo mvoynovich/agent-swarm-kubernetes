@@ -1,6 +1,5 @@
 # Helpers for the recorded demo (sourced, hidden, by demo.tape).
-kubectl config use-context "${KUBE_CONTEXT:-k3d-swarm}" >/dev/null
-GW=http://localhost:18001
+GW=http://localhost:${GW_PORT:-18001}
 
 scene() {  # big caption between scenes
   clear

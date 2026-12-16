@@ -2,6 +2,9 @@
 # The k3d cluster: create it or start it, then KEDA, images and the platform. Safe to rerun.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Select k3d before anything else: k3d writes to whatever KUBECONFIG names, and this
+# terminal may have the VMs selected.
+CLUSTER_SETUP=1 source infra/k3d/env.sh
 if k3d cluster get swarm >/dev/null 2>&1; then
   k3d cluster start swarm --wait
 elif docker container inspect swarm-registry >/dev/null 2>&1; then
@@ -11,9 +14,9 @@ elif docker container inspect swarm-registry >/dev/null 2>&1; then
   exit 1
 else
   k3d cluster create swarm --servers 1 --agents 2 \
-    --registry-create swarm-registry:0.0.0.0:5050 --wait
+    --registry-create swarm-registry:0.0.0.0:5050 --kubeconfig-update-default=false --wait
 fi
-source infra/k3d/env.sh
+(umask 077; k3d kubeconfig get swarm > "$KUBECONFIG")
 kubectl wait --for=condition=Ready node --all --timeout=180s
 # After a restart the nodes look Ready before they have rejoined; give them time to settle.
 sleep 20

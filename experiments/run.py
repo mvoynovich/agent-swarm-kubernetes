@@ -29,6 +29,11 @@ def main() -> int:
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--skip-done", action="store_true", help="skip runs with a results.json")
     a = ap.parse_args()
+    if (
+        os.environ.get("KUBE_CONTEXT", "k3d-swarm") != "k3d-swarm"
+        and "RESULTS_DIR" not in os.environ
+    ):
+        ap.error("KUBE_CONTEXT is not k3d but RESULTS_DIR is unset; source infra/*/env.sh")
 
     if a.exp == "live":
         live.run(OUT, a.config or "ab")

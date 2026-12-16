@@ -81,7 +81,7 @@ The gateway's mock mode returns canned responses with configurable **latency** (
 
 ## Infrastructure
 
-- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is the default for development. Results from both are in the repository.
+- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is meant for development. Results from both are in the repository.
 - **Images:** Agent, gateway, and operator images are built with Docker and pushed to a **local registry**. k3s runs them with containerd.
 - **Local dev:** **Docker Compose** runs the worker, gateway, and Redis on one host for fast iteration.
 - **Monitoring:** Prometheus and Grafana.
@@ -162,7 +162,7 @@ docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
 Pick a cluster. The two are interchangeable, and you choose per terminal:
 
 ```bash
-infra/k3d/up.sh       && source infra/k3d/env.sh         # nodes are containers: quick, the default
+infra/k3d/up.sh       && source infra/k3d/env.sh         # nodes are containers: quick
 infra/multipass/up.sh && source infra/multipass/env.sh   # nodes are real VMs
 infra/smoke.sh                                           # checks the selected cluster end to end
 ```

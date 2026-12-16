@@ -1,6 +1,6 @@
 # Results
 
-All four experiments were run on two clusters: **three Multipass VMs**, which are the main results, and **k3d**, where nodes are containers. Every conclusion holds on both. All runs are from 2026-12-15.
+All four experiments were run on two clusters: **three Multipass VMs**, which are the main results, and **k3d**, where nodes are containers. Every conclusion holds on both. All runs are from 2026-12-15, US Eastern time.
 
 | Question | Answer (VMs) |
 |---|---|
@@ -33,7 +33,7 @@ Three bursts of 120 tasks arrive 100 s apart. One setup scales on CPU (the Kuber
 | Median latency | 305.7 ± 14.7 s | **32.4 ± 0.8 s** | 272.3 ± 49.6 s | **32.4 ± 0.7 s** |
 | p95 latency | 577.2 ± 14.3 s | 46.0 ± 0.3 s | 541.5 ± 47.1 s | 46.0 ± 0.2 s |
 | Time to finish | 816.8 ± 8.8 s | 247.9 ± 1.2 s | 781.0 ± 50.9 s | 247.9 ± 0.8 s |
-| First scale-up | never | 1.0 ± 0.0 s | 1 of 3 runs, at 30 s | 3.9 ± 2.5 s |
+| First scale-up | never | within 1 s (the sampling interval) | 1 of 3 runs, at 30 s | 3.9 ± 2.5 s |
 | Pod-minutes used | 13.6 ± 0.1 | 28.3 ± 0.1 | 13.5 ± 0.1 | 28.2 ± 0.1 |
 
 ![Experiment 1 on the VMs: queue depth and agent count over time](../experiments/figures-vm/exp1_autoscaling.png)
@@ -162,7 +162,7 @@ This ran on k3d only. It compares the mock with an external provider, and neithe
 
 ```bash
 cd experiments
-(source ../infra/k3d/env.sh && uv run plot.py)               # experiments/figures/
-(source ../infra/multipass/env.sh && uv run plot.py exp1 exp2 exp3 exp4)   # experiments/figures-vm/
+(unset RESULTS_DIR FIGURES_DIR; uv run plot.py)               # experiments/figures/
+RESULTS_DIR=$PWD/results-vm FIGURES_DIR=$PWD/figures-vm uv run plot.py exp1 exp2 exp3 exp4   # experiments/figures-vm/
 uv run plot_vm.py                                            # the Experiment 4 comparison
 ```

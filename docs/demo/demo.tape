@@ -18,7 +18,7 @@ Set WaitPattern /^\$ ?$/
 Hide
 Type "export PS1='$ ' PROMPT_COMMAND= BASH_SILENCE_DEPRECATION_WARNING=1" Enter
 Type "source docs/demo/helpers.sh" Enter
-Type "(kubectl -n swarm-system port-forward svc/gateway 18001:8000 >/dev/null 2>&1 &) ; sleep 2; clear" Enter
+Type "(kubectl -n swarm-system port-forward svc/gateway ${GW_PORT:-18001}:8000 >/dev/null 2>&1 &) ; sleep 2; clear" Enter
 Sleep 3s
 Show
 

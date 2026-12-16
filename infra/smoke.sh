@@ -19,7 +19,14 @@ cleanup() {
   kill "$op" 2>/dev/null || true; wait "$op" 2>/dev/null || true; rm -f "$log"
 }
 trap cleanup EXIT
-sleep 6
+for _ in $(seq 70); do
+  grep -q '^operator on' "$log" && break
+  kill -0 "$op" 2>/dev/null || break
+  sleep 1
+done
+grep -q '^operator on' "$log" || { cat "$log"; echo "SMOKE FAILED: operator did not start" >&2; exit 1; }
+# A leftover Succeeded swarm would pass without running anything.
+$K -n team-a delete agentswarm smoke --ignore-not-found --timeout=90s
 $K apply -f - <<'YAML'
 apiVersion: swarms.csci6962.dev/v1
 kind: AgentSwarm

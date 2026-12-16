@@ -4,13 +4,13 @@ Everything runs on one laptop. The cluster can be either **k3d** (Kubernetes nod
 
 ## Choose a cluster
 
-| | k3d (default) | Multipass VMs |
+| | k3d | Multipass VMs |
 |---|---|---|
 | A node is | a Docker container | an Ubuntu 24.04 VM with its own kernel |
 | Use it for | development, quick demos | final results, real node failure |
 | Memory | shares Docker's VM | 6 GB (3 × 2 GB) on top of Docker |
 | **Create or start** | `infra/k3d/up.sh` | `infra/multipass/up.sh` |
-| **Select in a terminal** | `source infra/k3d/env.sh` (or nothing) | `source infra/multipass/env.sh` |
+| **Select in a terminal** | `source infra/k3d/env.sh` | `source infra/multipass/env.sh` |
 | **Check it works** | `infra/smoke.sh` | `infra/smoke.sh` |
 | Stop, keeping everything | `k3d cluster stop swarm` | `multipass stop swarm-server swarm-agent-0 swarm-agent-1` |
 | kubectl context | `k3d-swarm` | `swarm-vm` |
@@ -18,7 +18,7 @@ Everything runs on one laptop. The cluster can be either **k3d** (Kubernetes nod
 | Bring it back | `docker start k3d-swarm-agent-1` | `multipass start swarm-agent-1` |
 | Results and figures | `experiments/results/`, `experiments/figures/` | `experiments/results-vm/`, `experiments/figures-vm/` |
 
-**The choice belongs to the terminal, not the machine.** Source the `env.sh` in every terminal you open: the one for the operator, the one for `kubectl`, the one for experiments. To see what a terminal is using, run `kubectl get nodes`.
+**The choice belongs to the terminal, not the machine.** Source the `env.sh` in every terminal you open: the one for the operator, the one for `kubectl`, the one for experiments. Each cluster has its own kubeconfig, so selecting one never changes another terminal or your `~/.kube/config`. To see what a terminal is using, run `kubectl get nodes`.
 
 Quick start, k3d:
 
@@ -38,6 +38,8 @@ infra/smoke.sh
 ```
 
 Both can run at once, but on a 16 GB machine that causes heavy swapping. Stop one before running experiments or recording. They share one image registry (the `swarm-registry` container on port 5050), so a build pushed for one is what the other pulls.
+
+> **Security:** the registry has no login and listens on every network interface, because the VMs have to reach it. Anyone who can reach port 5050 on this machine could replace an image, and a replaced gateway image could read the live API key. Don't run it on a shared or public network, or block port 5050 in the firewall. Stop it when you're done: `docker stop swarm-registry`.
 
 You need Docker, kubectl, helm and [uv](https://docs.astral.sh/uv/), plus [k3d](https://k3d.io) or [Multipass](https://multipass.run).
 
@@ -70,7 +72,9 @@ deploy/up.sh                       # builds, pushes, restarts the gateway
 
 ```bash
 k3d cluster create swarm --servers 1 --agents 2 \
-  --registry-create swarm-registry:0.0.0.0:5050 --wait
+  --registry-create swarm-registry:0.0.0.0:5050 --kubeconfig-update-default=false --wait
+k3d kubeconfig get swarm > infra/k3d/.kubeconfig && chmod 600 infra/k3d/.kubeconfig
+source infra/k3d/env.sh
 helm upgrade --install keda keda --repo https://kedacore.github.io/charts \
   -n keda --create-namespace --version 2.21.1 --wait
 deploy/up.sh
@@ -112,7 +116,7 @@ The experiment harness labels `team-a` and `team-b` itself.
 
 ## 3. Run a swarm through the operator
 
-The operator runs out-of-cluster, against the cluster its terminal has selected. Leave it running in its own terminal. It port-forwards Redis and the gateway (to 16379 and 18000 for k3d, 26379 and 28000 for the VMs):
+The operator runs out-of-cluster, against the cluster its terminal has selected. Leave it running in its own terminal. It port-forwards Redis and the gateway (to 16379 and 18000 for k3d, 26379 and 28000 for the VMs), and refuses to start if one is already running:
 
 ```bash
 operator/run.sh
@@ -127,13 +131,13 @@ kubectl -n team-a get pods -w                   # KEDA scales the workers 0 -> 1
 kubectl -n team-a delete agentswarm research-a  # the finalizer removes pods, budget and Redis keys
 ```
 
-Useful checks while it runs:
+Useful checks while it runs. `env.sh` sets `GW_PORT`, which differs per cluster:
 
 ```bash
-kubectl -n swarm-system port-forward svc/gateway 18001:8000 &
-curl -s localhost:18001/admin/swarms/team-a/research-a   # budget: limit, used, reserved, overshoot
-curl -s localhost:18001/admin/spend                      # live-provider spend vs platform cap
-curl -s localhost:18001/metrics | grep ^as_              # Prometheus metrics
+kubectl -n swarm-system port-forward svc/gateway $GW_PORT:8000 &
+curl -s localhost:$GW_PORT/admin/swarms/team-a/research-a   # budget: limit, used, reserved, overshoot
+curl -s localhost:$GW_PORT/admin/spend                      # live-provider spend vs platform cap
+curl -s localhost:$GW_PORT/metrics | grep ^as_              # Prometheus metrics
 ```
 
 ## 4. Live LLM (optional, costs money)

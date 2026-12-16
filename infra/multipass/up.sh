@@ -5,7 +5,7 @@
 # builds the images if they are missing; k3d itself is not needed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-source infra/multipass/env.sh
+CLUSTER_SETUP=1 source infra/multipass/env.sh
 K3S_VERSION=${K3S_VERSION:-v1.36.4+k3s1}   # same version as the k3d cluster
 CPUS=${CPUS:-2} MEM=${MEM:-2G} DISK=${DISK:-10G}
 SERVER=swarm-server AGENTS=(swarm-agent-0 swarm-agent-1)
@@ -17,6 +17,8 @@ pipe() { local vm=$1; shift; perl -e 'alarm 300; exec @ARGV' multipass exec "$vm
 on() { pipe "$@" </dev/null; }
 
 REG=localhost:5050
+# The registry listens on every interface so the VMs can reach it, and has no login: see
+# the warning in docs/RUNNING.md.
 if ! curl -fsS "$REG/v2/" >/dev/null 2>&1; then
   docker start swarm-registry >/dev/null 2>&1 ||
     docker run -d --name swarm-registry -p 5050:5000 registry:2 >/dev/null
@@ -41,10 +43,17 @@ for vm in "$SERVER" "${AGENTS[@]}"; do
   on "$vm" curl -fsS -m 10 "http://$host:5050/v2/" >/dev/null || {
     echo "$vm cannot reach the registry at $host:5050 (macOS firewall?)" >&2; exit 1; }
   printf 'mirrors:\n  "swarm-registry:5000":\n    endpoint: ["http://%s:5050"]\n' "$host" |
-    pipe "$vm" sudo sh -c 'mkdir -p /etc/rancher/k3s && cat > /etc/rancher/k3s/registries.yaml'
+    pipe "$vm" sudo sh -c '
+      f=/etc/rancher/k3s/registries.yaml; mkdir -p /etc/rancher/k3s; cat > $f.new
+      if cmp -s $f.new $f; then rm $f.new; exit 0; fi
+      mv $f.new $f
+      # The installer does not restart k3s for this file, so do it here.
+      for u in k3s k3s-agent; do
+        if systemctl is-active -q $u; then systemctl restart $u; fi
+      done'
 done
 
-install='curl -sfL https://get.k3s.io | sh -s -'
+install='curl -sfL https://get.k3s.io -o /tmp/k3s-install.sh && sh /tmp/k3s-install.sh'
 on "$SERVER" sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh -c "$install server"
 url="https://$(ip "$SERVER"):6443"
 for vm in "${AGENTS[@]}"; do

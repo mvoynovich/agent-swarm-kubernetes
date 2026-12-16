@@ -168,8 +168,8 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
                     }
                 )
                 if config != "baseline" and "stop" not in events and done >= FAIL_AT * TASKS:
-                    events["stop"] = round(time.time() - t0, 2)
                     stopping = stop_node(config)
+                    events["stop"] = round(time.time() - t0, 2)
                     print(
                         f"   stopping {FAIL_NODE} at t={events['stop']}s ({done} results)",
                         flush=True,
@@ -187,10 +187,17 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
         finally:
             # Always restart the node, even if the loop raised: a stopped agent node would
             # silently halve every later experiment.
-            if "stop" in events:
-                stopping.wait(120)
+            if stopping is not None:
+                try:
+                    stopping.wait(120)
+                except subprocess.TimeoutExpired:
+                    stopping.kill()
+                    stopping.wait()
                 start_node()
                 events["start"] = round(time.time() - t0, 2)
+
+        if config != "baseline" and (stopping is None or stopping.returncode != 0):
+            raise RuntimeError(f"{FAIL_NODE} was never stopped; not recording this run")
 
         done = r.hlen(f"as:{TEAM}:{SWARM}:results")
         meta = r.hgetall(f"as:{TEAM}:{SWARM}:meta")

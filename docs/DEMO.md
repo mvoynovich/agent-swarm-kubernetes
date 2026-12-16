@@ -7,7 +7,7 @@ A run-through to record. Each scene has what to **say**, what to **run** and wha
 `docs/demo/demo-full-vm.mp4` (recorded on the Multipass VMs) covers all eight scenes without audio. Read the **Say** lines over it. To rebuild it:
 
 ```bash
-source infra/multipass/env.sh   # VMs; skip this line for k3d
+source infra/multipass/env.sh   # or infra/k3d/env.sh
 docs/demo/record.sh 2-5         # scenes 2-5 (operator/run.sh running, nothing else on the cluster)
 docs/demo/record.sh 6           # scene 6 (needs the live-llm secret)
 # Join everything. The times place the node-failure caption in this recording.
@@ -37,7 +37,7 @@ kubectl -n swarm-system get pods                    # redis + gateway Running
 kubectl -n keda get pods                            # KEDA Running
 kubectl get agentswarms -A                          # none left over (delete any)
 kubectl -n swarm-system get secret live-llm         # exists, only if doing scene 6
-kubectl -n swarm-system port-forward svc/gateway 18001:8000 >/dev/null 2>&1 &   # for curl
+kubectl -n swarm-system port-forward svc/gateway $GW_PORT:8000 >/dev/null 2>&1 &   # for curl
 ```
 
 Make the font large. Open `experiments/figures-vm/` in an image viewer for scene 7.
@@ -64,7 +64,7 @@ kubectl apply -f examples/research-a.yaml
 **Say:** "The operator registers a token budget with the gateway, seeds 100 tasks into a Redis stream and creates a KEDA ScaledObject. KEDA scales the workers on queue lag, not CPU, so it goes from zero to ten agents within seconds. When the work is done the swarm reports Succeeded and scales back to zero."
 
 ```bash
-curl -s localhost:18001/admin/swarms/team-a/research-a | python3 -m json.tool
+curl -s localhost:$GW_PORT/admin/swarms/team-a/research-a | python3 -m json.tool
 ```
 
 **Say:** "The gateway tracked every token: used, reserved, and overshoot, which is zero."
@@ -84,7 +84,7 @@ kubectl apply -f examples/demo-budget.yaml
 
 ```bash
 kubectl -n team-a describe agentswarm tight-budget | sed -n '/Status:/,$p'
-curl -s localhost:18001/admin/swarms/team-a/tight-budget | python3 -m json.tool
+curl -s localhost:$GW_PORT/admin/swarms/team-a/tight-budget | python3 -m json.tool
 ```
 
 **Say:** "Before each call goes out, the gateway reserves that call's worst case against the budget in one atomic Redis step. When the budget can't cover the next call, the call is refused, and the operator stops the swarm. Overshoot is zero or negative: we never spend past the budget. Experiment 3 compares this to counting tokens after each call. With 32 concurrent agents, that overspent by about 55%."
@@ -122,7 +122,7 @@ kubectl get nodes -w                                 # agent-1 goes NotReady aft
 
 ```bash
 kubectl -n swarm-system exec deploy/redis -- redis-cli HGET as:team-a:failover:meta dup_attempts
-docker start k3d-swarm-agent-1
+docker start k3d-swarm-agent-1                       # VMs: multipass start swarm-agent-1
 kubectl -n team-a delete agentswarm failover
 ```
 
@@ -137,7 +137,7 @@ cat examples/demo-live.yaml          # llm: live, 10 tasks
 kubectl apply -f examples/demo-live.yaml
 # when Succeeded:
 kubectl -n swarm-system exec deploy/redis -- redis-cli HGET as:team-a:live-demo:results t-000001
-curl -s localhost:18001/admin/spend
+curl -s localhost:$GW_PORT/admin/spend
 kubectl -n team-a delete agentswarm live-demo
 ```
 
@@ -166,5 +166,5 @@ Show each figure from `experiments/figures-vm/` (`live_validation.png` is in `ex
 | A swarm stays `Pending` | Is the operator terminal running? Restart `operator/run.sh`. |
 | New workers show `Running` but not `Ready` for a few seconds | This is normal. The network policy admits new pods after a short delay, and workers retry their first Redis connection for up to 30 s. If one ends up in `CrashLoopBackOff`, check `kubectl get ns team-a --show-labels` for the tenant label. |
 | `kubectl apply` says the name exists | Delete the old swarm first. Its finalizer cleans up the Redis keys. |
-| Live calls return `503 spend_cap_reached` | `curl -s -X DELETE localhost:18001/admin/spend` resets the platform counter. |
+| Live calls return `503 spend_cap_reached` | `curl -s -X DELETE localhost:$GW_PORT/admin/spend` resets the platform counter. |
 | agent-1 is still down after the failover scene | `docker start k3d-swarm-agent-1` |
