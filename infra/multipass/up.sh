@@ -49,7 +49,7 @@ for vm in "$SERVER" "${AGENTS[@]}"; do
       mv $f.new $f
       # The installer does not restart k3s for this file, so do it here.
       for u in k3s k3s-agent; do
-        if systemctl is-active -q $u; then systemctl restart $u; fi
+        if systemctl is-enabled -q $u 2>/dev/null; then systemctl restart $u; fi
       done'
 done
 

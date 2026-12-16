@@ -196,8 +196,8 @@ def run_one(config: str, rep: int, out_root: Path) -> dict:
                 start_node()
                 events["start"] = round(time.time() - t0, 2)
 
-        if config != "baseline" and (stopping is None or stopping.returncode != 0):
-            raise RuntimeError(f"{FAIL_NODE} was never stopped; not recording this run")
+        if config != "baseline" and "stopped" not in events:
+            raise RuntimeError(f"{FAIL_NODE} did not stop before the drain; run not recorded")
 
         done = r.hlen(f"as:{TEAM}:{SWARM}:results")
         meta = r.hgetall(f"as:{TEAM}:{SWARM}:meta")
