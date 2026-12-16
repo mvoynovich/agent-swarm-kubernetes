@@ -1,14 +1,47 @@
 # Running and testing the platform
 
-Everything here runs on one laptop. You need:
+Everything runs on one laptop. The cluster can be either **k3d** (Kubernetes nodes as Docker containers) or **three Multipass VMs**. The operator, manifests, images and experiment commands are the same on both.
 
-- Docker
-- [k3d](https://k3d.io)
-- kubectl
-- helm
-- [uv](https://docs.astral.sh/uv/)
+## Choose a cluster
 
-The kubectl context is `k3d-swarm` throughout.
+| | k3d | Multipass VMs |
+|---|---|---|
+| A node is | a Docker container | an Ubuntu 24.04 VM with its own kernel |
+| Use it for | development, quick demos | final results, real node failure |
+| Memory | shares Docker's VM | 6 GB (3 × 2 GB) on top of Docker |
+| **Create or start** | `infra/k3d/up.sh` | `infra/multipass/up.sh` |
+| **Select in a terminal** | `source infra/k3d/env.sh` | `source infra/multipass/env.sh` |
+| **Check it works** | `infra/smoke.sh` | `infra/smoke.sh` |
+| Stop, keeping everything | `k3d cluster stop swarm` | `multipass stop swarm-server swarm-agent-0 swarm-agent-1` |
+| kubectl context | `k3d-swarm` | `swarm-vm` |
+| Fail a node | `docker stop k3d-swarm-agent-1` | `multipass stop --force swarm-agent-1` |
+| Bring it back | `docker start k3d-swarm-agent-1` | `multipass start swarm-agent-1` |
+| Results and figures | `experiments/results/`, `experiments/figures/` | `experiments/results-vm/`, `experiments/figures-vm/` |
+
+**The choice belongs to the terminal, not the machine.** Source the `env.sh` in every terminal you open: the one for the operator, the one for `kubectl`, the one for experiments. Each cluster has its own kubeconfig, so selecting one never changes another terminal or your `~/.kube/config`. To see what a terminal is using, run `kubectl get nodes`.
+
+Quick start, k3d:
+
+```bash
+infra/k3d/up.sh                    # create or start the cluster, KEDA, images, platform
+source infra/k3d/env.sh
+infra/smoke.sh                     # 20-task swarm; ends with "SMOKE OK"
+```
+
+Quick start, VMs:
+
+```bash
+brew install --cask multipass      # once; asks for your password
+infra/multipass/up.sh              # about 2 min, plus the first image download
+source infra/multipass/env.sh
+infra/smoke.sh
+```
+
+Both can run at once, but on a 16 GB machine that causes heavy swapping. Stop one before running experiments or recording. They share one image registry (the `swarm-registry` container on port 5050), so a build pushed for one is what the other pulls.
+
+> **Security:** the registry has no login and listens on every network interface, because the VMs have to reach it. Anyone who can reach port 5050 on this machine could replace an image, and a replaced gateway image could read the live API key. Don't run it on a shared or public network, or block port 5050 in the firewall. Stop it when you're done: `docker stop swarm-registry`.
+
+You need Docker, kubectl, helm and [uv](https://docs.astral.sh/uv/), plus [k3d](https://k3d.io) or [Multipass](https://multipass.run).
 
 ## 1. Unit tests (no cluster)
 
@@ -23,23 +56,51 @@ docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
 docker stop as-test-redis
 ```
 
-## 2. Cluster
+## 2. Cluster details
+
+Both `up.sh` scripts are safe to rerun, and both install the same things: k3s v1.36 with one server and two agents, KEDA 2.21.1, Redis, the gateway and the AgentSwarm CRD.
+
+After a code change, rebuild and redeploy to the selected cluster:
 
 ```bash
-# 1 server + 2 agents, with a local registry (push to localhost:5050)
+deploy/up.sh                       # builds, pushes, restarts the gateway
+```
+
+### k3d by hand
+
+`infra/k3d/up.sh` does the equivalent of:
+
+```bash
 k3d cluster create swarm --servers 1 --agents 2 \
-  --registry-create swarm-registry:0.0.0.0:5050 --wait
-
-# KEDA
-helm repo add kedacore https://kedacore.github.io/charts && helm repo update
-helm install keda kedacore/keda -n keda --create-namespace --version 2.21.1 --wait
-
-# Build and push the images, then apply Redis + gateway + NetworkPolicy (swarm-system)
+  --registry-create swarm-registry:0.0.0.0:5050 --kubeconfig-update-default=false --wait
+k3d kubeconfig get swarm > infra/k3d/.kubeconfig && chmod 600 infra/k3d/.kubeconfig
+source infra/k3d/env.sh
+helm upgrade --install keda keda --repo https://kedacore.github.io/charts \
+  -n keda --create-namespace --version 2.21.1 --wait
 deploy/up.sh
 kubectl apply -f deploy/crd.yaml
 ```
 
-`deploy/up.sh` is safe to rerun after any code change: it rebuilds, pushes and restarts the gateway.
+### What the VM script does
+
+1. Starts the image registry on port 5050 if it isn't running, and builds any missing image. k3d is not needed.
+2. Launches `swarm-server`, `swarm-agent-0` and `swarm-agent-1` (2 CPUs, 2 GB, 10 GB disk each; override with `CPUS`, `MEM`, `DISK`).
+3. Points each VM's `swarm-registry:5000` at the registry on the host.
+4. Installs k3s, joins the agents, and writes `infra/multipass/.kubeconfig` (not in git).
+5. Installs KEDA and the platform.
+
+To delete the VMs for good: `multipass delete --purge swarm-server swarm-agent-0 swarm-agent-1`.
+
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `kubectl` shows the wrong nodes | This terminal has the other cluster selected. Source the `env.sh` you want. |
+| `cannot reach the registry` from a VM | Allow Multipass through the macOS firewall and in Privacy & Security → Local Network. |
+| `multipass exec` hangs at 100% CPU | Multipass 1.17 on macOS does this when its output is `/dev/null`. Pipe it instead (`\| cat`). |
+| A swarm stays `Pending` | The operator isn't running, or is running against the other cluster. |
+| k3d pods fail just after a restart | The nodes look Ready before they have rejoined. `infra/k3d/up.sh` waits for this. |
+| `up.sh` for k3d says a registry already exists | The VM script created it first. Follow the message: remove that container and rerun. |
 
 ### Tenant namespaces
 
@@ -55,7 +116,7 @@ The experiment harness labels `team-a` and `team-b` itself.
 
 ## 3. Run a swarm through the operator
 
-The operator runs out-of-cluster. It port-forwards Redis to 16379 and the gateway to 18000, so leave this running in its own terminal:
+The operator runs out-of-cluster, against the cluster its terminal has selected. Leave it running in its own terminal. It port-forwards Redis and the gateway (to 16379 and 18000 for k3d, 26379 and 28000 for the VMs), and refuses to start if one is already running:
 
 ```bash
 operator/run.sh
@@ -70,18 +131,18 @@ kubectl -n team-a get pods -w                   # KEDA scales the workers 0 -> 1
 kubectl -n team-a delete agentswarm research-a  # the finalizer removes pods, budget and Redis keys
 ```
 
-Useful checks while it runs:
+Useful checks while it runs. `env.sh` sets `GW_PORT`, which differs per cluster:
 
 ```bash
-kubectl -n swarm-system port-forward svc/gateway 18001:8000 &
-curl -s localhost:18001/admin/swarms/team-a/research-a   # budget: limit, used, reserved, overshoot
-curl -s localhost:18001/admin/spend                      # live-provider spend vs platform cap
-curl -s localhost:18001/metrics | grep ^as_              # Prometheus metrics
+kubectl -n swarm-system port-forward svc/gateway $GW_PORT:8000 &
+curl -s localhost:$GW_PORT/admin/swarms/team-a/research-a   # budget: limit, used, reserved, overshoot
+curl -s localhost:$GW_PORT/admin/spend                      # live-provider spend vs platform cap
+curl -s localhost:$GW_PORT/metrics | grep ^as_              # Prometheus metrics
 ```
 
 ## 4. Live LLM (optional, costs money)
 
-By default every swarm uses the free, seeded mock LLM. A swarm uses a real model only if its spec says `llm: live`. The gateway then calls one provider, which is set by `LIVE_PROVIDER` (`openai`, `xai` or `anthropic`).
+By default every swarm uses the free, seeded mock LLM. A swarm uses a real model only if its spec says `llm: live`. The key is stored per cluster, so add it to each one you want to use. The gateway then calls one provider, which is set by `LIVE_PROVIDER` (`openai`, `xai` or `anthropic`).
 
 ### Put the API key in a Secret
 
@@ -132,13 +193,21 @@ kubectl -n swarm-system rollout restart deploy/gateway   # drop the key from mem
 
 ## 5. Experiments (mock LLM)
 
-See `experiments/run.py --help`. Results go to `experiments/results/<exp>/<config>/rep<N>/`, and `uv run plot.py` redraws every figure. Measured times on a laptop (2026-12-15):
+```bash
+source infra/multipass/env.sh      # or infra/k3d/env.sh
+cd experiments
+uv run run.py exp4 --reps 3
+uv run plot.py exp4
+uv run plot_vm.py                  # Experiment 4 on both clusters, side by side
+```
+
+See `experiments/run.py --help`. Each run goes to `<exp>/<config>/rep<N>/` under the selected cluster's results directory, and `uv run plot.py` redraws its figures. The findings are in [RESULTS.md](RESULTS.md). Measured times on a laptop (2026-12-15):
 
 | Command | What | Time |
 |---|---|---|
 | `uv run run.py exp3 --reps 3` | budget modes × {1, 8, 32} agents | ~27 min |
 | `uv run run.py exp2 --reps 3` | noisy neighbor, none vs limits | ~20 min |
-| `uv run run.py exp4 --reps 1` | stop a k3d agent node mid-run + baseline | ~6 min |
+| `uv run run.py exp4 --reps 1` | stop an agent node mid-run + baseline; on the VMs also a forced power-off | ~6 min (VMs: ~11 min) |
 | `uv run run.py exp1 --reps 3` | CPU HPA vs KEDA under bursts | ~55 min |
 
 Rules for running experiments:

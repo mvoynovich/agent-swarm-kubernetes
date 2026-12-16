@@ -96,6 +96,23 @@ The gateway exposes an OpenAI-compatible API, so the worker uses the plain `open
   | Exp 4, lost / duplicate / reclaimed, drain time | 0 / 0 / 3, 203 s | 0 / 0 / 3, 204 s |
 
   Most Exp 3 runs are identical because the mock is seeded per rep. Hardening did not change KEDA's reaction time (the scaling decision) or task latency. `reaction_s` stops at the scaling decision, so it cannot see the policy controller's admission delay for a new pod; latency, which would include that delay, is unchanged.
+- **Results on real VMs (2026-12-15).** Exps 1–4 were also run on three Multipass VMs (`infra/multipass/`) with the same k3s version, manifests and worker image. The gateway image is a later build of the same source. k3d results are in `experiments/results/`, VM results in `experiments/results-vm/`. No conclusion changed:
+
+  | Measure (3 reps unless noted) | k3d | Multipass VMs |
+  |---|---|---|
+  | Exp 1, KEDA p50 / p95 | 32.4 / 46.0 s | 32.4 / 46.0 s |
+  | Exp 1, CPU HPA p50 / p95 | 272.3 / 541.5 s | 305.7 / 577.2 s |
+  | Exp 1, CPU HPA runs that scaled | 1 of 3 (startup spike) | 0 of 3 (CPU peaked at 26 %) |
+  | Exp 2, team B p95, no limits | 76.7 ± 2.4 s | 60.3 ± 8.9 s |
+  | Exp 2, team B p95, limits | 6.3 ± 2.6 s | 6.4 ± 2.7 s |
+  | Exp 3, post-call overshoot at 8 / 32 agents | +13.9 / +56.6 % | +13.9 / +54.8 % |
+  | Exp 3, reservation at 32 agents | −14.4 % | −14.4 % |
+  | Exp 4, no failure, drain | 121 s (1 run) | 118 ± 4 s |
+  | Exp 4, node stopped, drain | 204 s (1 run) | 197 ± 8 s |
+  | Exp 4, node powered off, drain | not run | 197 ± 9 s |
+  | Exp 4, lost / duplicate / reclaimed | 0 / 0 / 3 | 0 / 0 / 3 in every failure run |
+
+  The live-LLM validation ran on k3d only. It compares the mock with a real provider, which does not depend on the nodes.
 - **Known limit:** the recorded worker digest is the registry tag's digest when the run is written, not what each pod pulled. Runs after 2026-12-15 record it as `swarm-registry:5000/as-worker@sha256:…`; the committed reruns predate that and hold a bare `sha256:…`.
 - **Still deferred:** admin API authentication (above), a Redis password, RBAC on who may create AgentSwarms, and running the operator in-cluster under a minimal ServiceAccount.
 
@@ -199,7 +216,7 @@ Decided in #43. The deadline is Wednesday 2026-12-16, so the protocol is the sim
 A single demo, not a sweep.
 
 1. Seed 300 tasks to a swarm with 6 fixed replicas, spread across both agent nodes by a topology spread constraint. The workers are owned by a Deployment.
-2. At about 30% of results stored, run `docker stop k3d-swarm-agent-1`.
+2. At about 30% of results stored, run `docker stop k3d-swarm-agent-1`. On the VMs: `multipass stop swarm-agent-1`, or with `--force` for the `poweroff` config.
 3. Leave the node down while surviving workers reclaim its pending tasks with `XAUTOCLAIM` and the swarm drains.
 4. Run `docker start k3d-swarm-agent-1`.
 5. Report:

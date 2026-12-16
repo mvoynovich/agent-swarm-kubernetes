@@ -5,3 +5,5 @@ __pycache__/
 .ruff_cache/
 .env
 .env.*
+infra/multipass/.kubeconfig
+infra/k3d/.kubeconfig

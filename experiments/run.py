@@ -12,12 +12,13 @@ Output: experiments/results/<exp>/<config>/rep<N>/{samples.csv,results.json}
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from experiments import exp1, exp2, exp3, exp4, live
 
-OUT = Path(__file__).parent / "results"
+OUT = Path(os.environ.get("RESULTS_DIR", Path(__file__).parent / "results"))
 
 
 def main() -> int:
@@ -28,6 +29,11 @@ def main() -> int:
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--skip-done", action="store_true", help="skip runs with a results.json")
     a = ap.parse_args()
+    if (
+        os.environ.get("KUBE_CONTEXT", "k3d-swarm") != "k3d-swarm"
+        and "RESULTS_DIR" not in os.environ
+    ):
+        ap.error("KUBE_CONTEXT is not k3d but RESULTS_DIR is unset; source infra/*/env.sh")
 
     if a.exp == "live":
         live.run(OUT, a.config or "ab")

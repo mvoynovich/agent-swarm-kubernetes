@@ -81,7 +81,7 @@ The gateway's mock mode returns canned responses with configurable **latency** (
 
 ## Infrastructure
 
-- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, ~2 vCPU / 4 GB each): one server node and two agent nodes. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included.
+- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is meant for development. Results from both are in the repository.
 - **Images:** Agent, gateway, and operator images are built with Docker and pushed to a **local registry**. k3s runs them with containerd.
 - **Local dev:** **Docker Compose** runs the worker, gateway, and Redis on one host for fast iteration.
 - **Monitoring:** Prometheus and Grafana.
@@ -112,7 +112,7 @@ Each configuration runs at least **three times**. Results are reported as mean a
 │   ├── keda/          # KEDA install / ScaledObject templates
 │   ├── monitoring/    # Prometheus, Grafana, dashboards
 │   └── kueue/         # (stretch) Kueue config
-├── infra/             # Multipass + k3s provisioning scripts, local registry
+├── infra/             # k3d/ and multipass/ clusters, smoke test
 ├── experiments/       # load generator, experiment runners, analysis notebooks
 ├── docker-compose.yml # local dev stack
 └── docs/              # abstract, roadmap, design notes, results
@@ -157,10 +157,19 @@ docker run -d --rm --name as-test-redis -p 6390:6379 redis:7.4-alpine
 
 ### Cluster, live LLM and experiments
 
-[`docs/RUNNING.md`](docs/RUNNING.md) is the full guide. It covers creating the k3d cluster and KEDA, running a swarm through the operator, adding a live-LLM API key safely and running the experiments. [`docs/DEMO.md`](docs/DEMO.md) is the recorded demo script.
+[`docs/RUNNING.md`](docs/RUNNING.md) is the full guide. It covers creating the cluster (k3d or Multipass VMs) and KEDA, running a swarm through the operator, adding a live-LLM API key safely and running the experiments. [`docs/RESULTS.md`](docs/RESULTS.md) has every result and figure. [`docs/DEMO.md`](docs/DEMO.md) is the demo script, and [`docs/demo/demo-full-vm.mp4`](docs/demo/demo-full-vm.mp4) is the recorded demo (9 min, no audio yet).
+
+Pick a cluster. The two are interchangeable, and you choose per terminal:
 
 ```bash
-deploy/up.sh && kubectl apply -f deploy/crd.yaml
+infra/k3d/up.sh       && source infra/k3d/env.sh         # nodes are containers: quick
+infra/multipass/up.sh && source infra/multipass/env.sh   # nodes are real VMs
+infra/smoke.sh                                           # checks the selected cluster end to end
+```
+
+Then, with the same `env.sh` sourced in each terminal:
+
+```bash
 operator/run.sh                                  # in its own terminal; it logs there
 kubectl apply -f examples/research-a.yaml        # in another
 kubectl get agentswarms -A -w
