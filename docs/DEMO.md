@@ -4,7 +4,7 @@ A run-through to record. Each scene has what to **say**, what to **run** and wha
 
 ## The recorded video
 
-[`docs/demo/demo-full-vm.mp4`](demo/demo-full-vm.mp4) (recorded on the Multipass VMs) covers all eight scenes without audio. Read the **Say** lines over it. To rebuild it:
+[`docs/demo/demo-full-vm.mp4`](demo/demo-full-vm.mp4) (recorded on the Multipass VMs) covers all eight scenes without audio. To narrate it, use [SPEAKER_NOTES.md](SPEAKER_NOTES.md), which is timed to the video. To rebuild it:
 
 ```bash
 source infra/multipass/env.sh   # or infra/k3d/env.sh
