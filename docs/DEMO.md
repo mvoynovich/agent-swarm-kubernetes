@@ -126,7 +126,7 @@ docker start k3d-swarm-agent-1                       # VMs: multipass start swar
 kubectl -n team-a delete agentswarm failover
 ```
 
-**Say:** "We stopped a whole node mid-run. The pods on that node still say Running, but they are gone. The node can no longer report to Kubernetes, so we see their last known status. Workers acknowledge a task only after its result is stored, and results are keyed by task ID. Tasks that were in flight on the dead node sit unacknowledged until a surviving worker claims them with XAUTOCLAIM after 60 seconds. Every task finishes and none are duplicated. In Experiment 4 we lost no tasks and wrote no duplicate results."
+**Say:** "We stopped a whole node mid-run. The pods on that node still say Running, but they are gone. The node can no longer report to Kubernetes, so we see their last known status. Workers acknowledge a task only after its result is stored, and results are keyed by task ID. Tasks that were in flight on the dead node sit unacknowledged until a surviving worker claims them with XAUTOCLAIM after 60 seconds. Every task finishes, and no result is stored twice. In Experiment 4 we lost no tasks and wrote no duplicate results."
 
 `dup_attempts` prints an empty line (no duplicate was ever attempted). `HLEN as:team-a:failover:results` would print 300.
 

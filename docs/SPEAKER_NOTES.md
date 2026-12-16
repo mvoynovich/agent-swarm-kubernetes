@@ -49,12 +49,12 @@ To run the demo live instead, use [DEMO.md](DEMO.md).
 
 ## 3. Budget enforcement
 
-### 2:08–2:44
+### 2:08–2:47
 **The `tight-budget` YAML file, then the live view**
 
 > This swarm has two hundred tasks but only twelve thousand tokens, which isn't enough. Before each call goes out, the gateway reserves the most that call could cost, in one atomic step in Redis. If the budget can't cover it, the call is refused.
 
-### 2:44–3:11
+### 2:47–3:11
 **"BudgetExceeded"**
 
 > The operator stopped the swarm after thirty-one tasks. It used about eleven thousand three hundred of its twelve thousand tokens, and overshoot is zero. We never spend past the budget.
@@ -86,7 +86,7 @@ To run the demo live instead, use [DEMO.md](DEMO.md).
 ### 5:17–5:56
 **"Succeeded", then `kubectl get nodes`**
 
-> All three hundred tasks finished, even though the node is still down: it shows NotReady. There are three hundred stored results, and the duplicate counter is empty. Nothing was lost, and nothing was done twice. Then we turn the machine back on.
+> All three hundred tasks finished, even though the node is still down: it shows NotReady. There are three hundred stored results, and the duplicate counter is empty. Nothing was lost, and no result was stored twice. Then we turn the machine back on.
 
 ## 6. A real model
 
@@ -105,7 +105,7 @@ To run the demo live instead, use [DEMO.md](DEMO.md).
 ### 7:13–7:30
 **Slide: "Rate limits protect the small team"**
 
-> Second, a noisy neighbor. With no limits, the small team's slowest tasks took sixty seconds. With a pod quota and a rate limit, six.
+> Second, a noisy neighbor. With no limits, ninety-five percent of the small team's tasks finished within sixty seconds. With a pod quota and a rate limit, that dropped to six.
 
 ### 7:30–7:50
 **Slide: "Reserving tokens up front stops overspending"**
@@ -115,7 +115,7 @@ To run the demo live instead, use [DEMO.md](DEMO.md).
 ### 7:50–8:16
 **Slide: "Powering off a VM loses no work"**
 
-> Fourth, node failure. We stopped or powered off a virtual machine six times. No task was lost or duplicated. The work took about eighty seconds longer, mostly because half the agents were gone. Our container-based cluster gave similar times.
+> Fourth, node failure. We stopped or powered off a virtual machine six times. No task was lost, and no result was duplicated. The work took about eighty seconds longer, mostly because half the agents were gone. Our container-based cluster gave similar times.
 
 ### 8:16–8:34
 **Slide: "The mock LLM is a conservative stand-in"**
