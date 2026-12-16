@@ -155,7 +155,9 @@ This ran on k3d only. It compares the mock with an external provider, and neithe
   - Experiment 1 tested only bursty load and one KEDA polling interval;
   - gang admission (Experiment 5, a stretch goal) was not built;
   - the real-model check used grok-4.20, not Claude Haiku;
-  - the Prometheus and Grafana setup, including the dashboard, was not built. The gateway and workers expose metrics, but experiment data comes from the harness.
+  - the Prometheus and Grafana setup, including the dashboard, was not built. The gateway and workers expose metrics, but experiment data comes from the harness;
+  - the operator runs outside the cluster, not as an image run by k3s;
+  - teams don't get a ResourceQuota and LimitRange by default: only a pod quota was used, and only in Experiment 2.
 - **The real-model check** covers one provider and 40 prompts.
 
 ## Redrawing the figures

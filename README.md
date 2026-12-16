@@ -40,24 +40,30 @@ Four experiments on a three-VM k3s cluster measure where standard orchestration 
 
 ## Architecture
 
-```
-                 ┌──────────────────────────── k3s cluster (3 Multipass VMs) ───────────────────────────┐
-  kubectl apply  │                                                                                      │
-  AgentSwarm ───▶│  ┌──────────────┐  creates   ┌───────────────────┐   scales   ┌──────────────────┐   │
-                 │  │ kopf operator│ ──────────▶│ KEDA ScaledObject │──────────▶ │ worker Deployment│   │
-                 │  └──────┬───────┘            └─────────┬─────────┘            │  (0..maxAgents)  │   │
-                 │         │ budget entry                 │ pending / lag        └───┬─────────┬────┘   │
-                 │         ▼                              ▼                          │ LLM     │ tasks  │
-                 │  ┌──────────────┐  reserve/settle ┌──────────────┐◀───────────────┘ calls   │        │
-                 │  │ LLM gateway  │────────────────▶│    Redis     │◀─────────────────────────┘        │
-                 │  │  (FastAPI)   │                 │ Streams + AOF│   XREADGROUP / XACK / XAUTOCLAIM  │
-                 │  └──────┬───────┘                 └──────────────┘                                   │
-                 │         │                                                                            │
-                 │         ▼  mock LLM (built in) or a live provider                                    │
-                 └──────────────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  user["Team"] -->|"AgentSwarm (kubectl apply)"| api
+  subgraph cluster["k3s cluster (3 Multipass VMs)"]
+    api["Kubernetes API"]
+    keda["KEDA"]
+    workers["Worker Deployment<br/>0 to maxAgents pods"]
+    gateway["LLM gateway<br/>budgets, rate limits, mock LLM"]
+    redis[("Redis<br/>tasks, results, budgets")]
+  end
+  operator["kopf operator"]
+  llm["Live LLM provider<br/>(optional)"]
+  operator <-->|"watches swarms, creates worker Deployment and ScaledObject"| api
+  operator -->|"registers budget"| gateway
+  operator -->|"seeds tasks"| redis
+  keda -->|"reads queue length"| redis
+  keda -->|"scales"| workers
+  workers <-->|"takes tasks, stores results, then acknowledges"| redis
+  workers -->|"LLM calls"| gateway
+  gateway -->|"reserves and settles tokens"| redis
+  gateway -->|"live mode only"| llm
 ```
 
-The operator process itself runs outside the cluster and reaches Redis and the gateway through port-forwards. Everything else in the box runs inside it.
+The operator process runs outside the cluster and reaches Redis and the gateway through port-forwards. Every LLM call goes through the gateway, which answers from its built-in mock or forwards to a live provider.
 
 ### The `AgentSwarm` custom resource
 
@@ -98,8 +104,8 @@ The gateway's mock mode returns canned responses with configurable **latency** (
 
 ## Infrastructure
 
-- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs are required because Experiment 4 stops a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is meant for development. Results from both are in the repository.
-- **Images:** The worker, gateway and producer images are built with Docker and pushed to a **local registry**. k3s runs them with containerd.
+- **Cluster:** k3s on three **Multipass** VMs (Ubuntu 24.04, 2 vCPU / 2 GB each): one server node and two agent nodes, built by `infra/multipass/up.sh`. Real VMs let Experiment 4 stop a whole node, kernel and kubelet included. The same platform also runs on a **k3d** cluster, which is quicker to set up and is meant for development. Results from both are in the repository.
+- **Images:** The worker and gateway images are built with Docker and pushed to a **local registry**, and k3s runs them with containerd. Only Docker Compose uses the producer image.
 - **Local dev:** **Docker Compose** runs the worker, gateway, and Redis on one host for fast iteration.
 
 ## Experiments
@@ -172,7 +178,7 @@ Pick a cluster. The two are interchangeable, and you choose per terminal:
 ```bash
 infra/k3d/up.sh       && source infra/k3d/env.sh         # nodes are containers: quick
 infra/multipass/up.sh && source infra/multipass/env.sh   # nodes are real VMs
-infra/smoke.sh                                           # checks the selected cluster end to end
+infra/smoke.sh                                           # checks it end to end, and creates the team-a namespace
 ```
 
 Then, with the same `env.sh` sourced in each terminal:
